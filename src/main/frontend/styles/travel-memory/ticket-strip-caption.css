@@ -411,7 +411,7 @@
            这段选择器属于城记（#cityView），只是历史上放在了这个文件里；
            这里只把颜色、字体换成 --fp-*，版式不动。 */
         .city-view-title-head {
-            margin: 6px 0 0;
+            margin: 0;
             font: inherit;
             line-height: inherit;
             text-align: center;

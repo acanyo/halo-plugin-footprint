@@ -34,16 +34,11 @@ export const cityView = document.getElementById('cityView');
 const cityViewBack = document.getElementById('cityViewBack');
 const cityViewBackLabel = document.getElementById('cityViewBackLabel');
 const cityViewTitle = document.getElementById('cityViewTitle');
+const cityViewTitleText = document.getElementById('cityViewTitleText');
 const cityViewCityList = document.getElementById('cityViewCityList');
 const cityViewStats = document.getElementById('cityViewStats');
-const cityViewTimeline = document.getElementById('cityViewTimeline');
-const cityViewTimelineList = document.getElementById('cityViewTimelineList');
-const cityViewTimelineToggle = document.getElementById('cityViewTimelineToggle');
-const cityViewTimelineCount = document.getElementById('cityViewTimelineCount');
-const cityViewMeta = document.getElementById('cityViewMeta');
 const cityViewTickets = document.getElementById('cityViewTickets');
-const cityViewPrevCity = document.getElementById('cityViewPrevCity');
-const cityViewNextCity = document.getElementById('cityViewNextCity');
+const cityViewTicketCount = document.getElementById('cityViewTicketCount');
 const cityTabs = document.getElementById('cityTabs');
 const cityStage = document.getElementById('cityStage');
 let cityStageObserver = null;   // 手账照片墙滚动到底自动加载的观察器
@@ -54,9 +49,24 @@ let cityViewRestoreCard = null;  // 从足迹卡进入城市图片墙时，关�
 let cityViewFromWall = false;    // 当前图片墙是否从城市卡片墙展开（返回时回到卡片墙）
 let cityViewReturnHandler = null; // 从旅程进入图片墙时，关闭后返回旅程详情
 
+function cityViewFootprintsForCity(ci) {
+    const city = deps.cityList()[ci];
+    if (!city) return [];
+    return city.indices
+        .map(i => deps.footprints()[i])
+        .filter(Boolean)
+        .sort((a, b) => {
+            const aTime = String(a.createTime || '');
+            const bTime = String(b.createTime || '');
+            if (aTime && bTime) return bTime.localeCompare(aTime);
+            if (aTime) return -1;
+            if (bTime) return 1;
+            return 0;
+        });
+}
+
 function cityViewFootprints() {
-    const city = deps.cityList()[cityViewCityIndex];
-    return city ? city.indices.map(i => deps.footprints()[i]).filter(Boolean) : [];
+    return cityViewFootprintsForCity(cityViewCityIndex);
 }
 export function cityWallImages(fp) {
     let gallery = fp && fp.galleryImages;
@@ -466,117 +476,44 @@ export function selectCityViewTab(i) {
         t.classList.toggle('active', active);
         t.setAttribute('aria-selected', String(active));
     });
-    // 时间线跟着高亮当前那一站
-    if (cityViewTimelineList) {
-        cityViewTimelineList.querySelectorAll('.city-view-timeline-item').forEach(el => {
-            el.classList.toggle('is-active', el.dataset.tabIndex === String(cityViewTabIndex));
-        });
-    }
     renderCityStage(fps[cityViewTabIndex]);
-}
-
-// 到访时间线：把"第几次来、隔了多久"讲清楚。
-// 只有一次到访也显示（就一条"第 1 次"），否则用户会以为这个功能没生效
-// 「到访」和「看这座城市的票根」都不显示时，整条操作行收起来，别在标题下留一条空行
-function syncCityViewMeta() {
-    if (!cityViewMeta) return;
-    const hasTimeline = cityViewTimeline && !cityViewTimeline.hidden;
-    const hasTickets = cityViewTickets && !cityViewTickets.hidden;
-    cityViewMeta.hidden = !hasTimeline && !hasTickets;
-}
-
-// 手机端到访折成一颗胶囊，点开才展开那一排；桌面端这颗按钮由 CSS 隐藏
-function setCityViewTimelineExpanded(expanded) {
-    if (!cityViewTimeline) return;
-    cityViewTimeline.classList.toggle('is-expanded', !!expanded);
-    if (!cityViewTimelineToggle) return;
-    const count = cityViewTimelineList ? cityViewTimelineList.children.length : 0;
-    cityViewTimelineToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-    cityViewTimelineToggle.setAttribute('aria-label',
-        (expanded ? '收起到访记录' : '展开到访记录') + '，共 ' + count + ' 次');
-}
-
-function renderCityViewTimeline(fps) {
-    if (!cityViewTimeline || !cityViewTimelineList) return;
-    cityViewTimelineList.innerHTML = '';
-    const visits = fps
-        .map((fp, i) => ({ fp, i, time: String(fp.createTime || '') }))
-        .filter(visit => visit.time)
-        .sort((a, b) => a.time.localeCompare(b.time));
-    if (!visits.length) {
-        cityViewTimeline.hidden = true;
-        setCityViewTimelineExpanded(false);
-        syncCityViewMeta();
-        return;
-    }
-    visits.forEach((visit, n) => {
-        const li = document.createElement('li');
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'city-view-timeline-item' + (visit.i === cityViewTabIndex ? ' is-active' : '');
-        btn.dataset.tabIndex = String(visit.i);
-        const order = document.createElement('b');
-        order.textContent = '第 ' + (n + 1) + ' 次';
-        const date = document.createElement('span');
-        date.textContent = visit.time.slice(0, 10).replace(/-/g, '.');
-        btn.append(order, date);
-        if (n > 0) {
-            const days = Math.round(
-                (new Date(visit.time).getTime() - new Date(visits[n - 1].time).getTime()) / 86400000
-            );
-            if (days >= 0) {
-                const gap = document.createElement('em');
-                gap.textContent = '隔 ' + days.toLocaleString('zh-CN') + ' 天';
-                btn.appendChild(gap);
-            }
-        }
-        btn.setAttribute('aria-label',
-            '第 ' + (n + 1) + ' 次到访 ' + visit.fp.name + '，' + date.textContent);
-        btn.addEventListener('click', () => selectCityViewTab(visit.i));
-        li.appendChild(btn);
-        cityViewTimelineList.appendChild(li);
-    });
-    cityViewTimeline.hidden = false;
-    if (cityViewTimelineCount) cityViewTimelineCount.textContent = String(visits.length);
-    // 换城市时收起，避免上一个城市的展开状态残留
-    setCityViewTimelineExpanded(false);
-    syncCityViewMeta();
 }
 
 function renderCityView() {
     const fps = cityViewFootprints();
     cityTabs.innerHTML = '';
     cityStage.innerHTML = '';
-    if (cityViewTimeline) cityViewTimeline.hidden = true;
-    if (cityViewTimelineList) cityViewTimelineList.innerHTML = '';
     if (cityViewTickets) cityViewTickets.hidden = true;
-    syncCityViewMeta();
+    if (cityViewTicketCount) cityViewTicketCount.hidden = true;
     if (!fps.length) return;
     const city = deps.cityList()[cityViewCityIndex];
     const photoCount = fps.reduce((n, fp) => n + cityWallImages(fp).length, 0);
-    cityViewTitle.textContent = city.city;
-    cityViewStats.textContent = fps.length + ' 条足迹，' + photoCount + ' 张照片';
+    cityViewTitleText.textContent = city.city;
+    cityViewTitle.setAttribute('aria-label', '切换城市，当前为' + city.city);
+    cityViewStats.textContent = fps.length + ' 次到访，' + photoCount + ' 张照片';
     // 这座城市有票根时，给一个键盘也能到达的入口（卡片上的徽章只能鼠标点）
     if (cityViewTickets) {
         const ticketCount = fps.reduce((n, fp) => n + (ticketImageUrl(fp.ticketImage) ? 1 : 0), 0);
         cityViewTickets.hidden = !ticketCount;
-        cityViewTickets.textContent = ticketCount
-            ? '看这座城市的 ' + ticketCount + ' 张票根'
-            : '看这座城市的票根';
+        cityViewTickets.setAttribute('aria-label',
+            '查看' + city.city + '的 ' + ticketCount + ' 张票根');
+        cityViewTickets.title = '查看' + city.city + '的 ' + ticketCount + ' 张票根';
+        if (cityViewTicketCount) {
+            cityViewTicketCount.hidden = !ticketCount;
+            cityViewTicketCount.textContent = String(ticketCount);
+        }
     }
-    renderCityViewTimeline(fps);
 
     fps.forEach((fp, i) => {
         const imgs = cityWallImages(fp);
+        const visitNumber = fps.length - i;
         const tab = document.createElement('button');
         tab.type = 'button';
         tab.className = 'city-tab';
         tab.setAttribute('role', 'tab');
         tab.setAttribute('aria-selected', 'false');
-        tab.setAttribute('aria-label', fp.name + '，' + (imgs.length || 0) + ' 张照片');
-        const order = document.createElement('span');
-        order.className = 'city-tab-index';
-        order.textContent = String(i + 1).padStart(2, '0');
+        tab.setAttribute('aria-label',
+            '第 ' + visitNumber + ' 次到访，' + fp.name + '，' + (imgs.length || 0) + ' 张照片');
         const thumbWrap = document.createElement('span');
         thumbWrap.className = 'city-tab-thumb';
         if (imgs[0]) {
@@ -617,21 +554,24 @@ function renderCityView() {
         const tPhotos = document.createElement('span');
         tPhotos.className = 'city-tab-photos';
         tPhotos.textContent = imgs.length ? imgs.length + ' 张照片' : '暂无照片';
+        const tVisit = document.createElement('span');
+        tVisit.className = 'city-tab-visit';
+        tVisit.textContent = '第 ' + visitNumber + ' 次';
+        tMeta.append(tVisit);
+        if (i === 0) {
+            const tRecent = document.createElement('span');
+            tRecent.className = 'city-tab-recent';
+            tRecent.textContent = '最近';
+            tMeta.appendChild(tRecent);
+        }
         tMeta.append(tDate, tPhotos);
         info.append(tName, tMeta);
-        tab.append(order, thumbWrap, info);
+        tab.append(thumbWrap, info);
         tab.addEventListener('click', () => selectCityViewTab(i));
         cityTabs.appendChild(tab);
     });
     cityViewTabIndex = Math.min(cityViewTabIndex, fps.length - 1);
     selectCityViewTab(cityViewTabIndex);
-}
-
-function switchCityViewCity(delta) {
-    if (deps.cityList().length < 2) return;
-    cityViewCityIndex = (cityViewCityIndex + delta + deps.cityList().length) % deps.cityList().length;
-    cityViewTabIndex = 0;
-    renderCityView();
 }
 
 // —— 顶部城市列表（下拉选择器）——
@@ -836,7 +776,7 @@ export function openCityViewAtFootprint(fp, triggerEl, options = {}) {
     const cities = deps.cityList();
     const cityIndex = cities.findIndex(city => city.indices.includes(fpIndex));
     if (cityIndex < 0) return;
-    const tabIndex = cities[cityIndex].indices.indexOf(fpIndex);
+    const tabIndex = cityViewFootprintsForCity(cityIndex).indexOf(fp);
     if (tabIndex < 0) return;
 
     cityViewRestoreCard = { fpIndex, trigger: triggerEl || null };
@@ -848,22 +788,12 @@ export function openCityViewAtFootprint(fp, triggerEl, options = {}) {
 
 
 /**
- * 绑定图片墙的返回、切换城市、时间线折叠与键盘交互。必须在 setupCityView 之后调用。
+ * 绑定图片墙的返回、城市切换、票根入口与键盘交互。必须在 setupCityView 之后调用。
  */
 export function initCityView() {
     cityViewBack.addEventListener('click', () => closeCityView());
-    if (cityViewTimelineToggle) {
-        cityViewTimelineToggle.addEventListener('click', () => {
-            setCityViewTimelineExpanded(!cityViewTimeline.classList.contains('is-expanded'));
-        });
-    }
     cityViewTickets.addEventListener('click', () => {
         if (cityViewCityIndex >= 0) openTicketGalleryForCity(cityViewCityIndex);
-    });
-    cityViewPrevCity.addEventListener('click', () => switchCityViewCity(-1));
-    cityViewNextCity.addEventListener('click', () => switchCityViewCity(1));
-    cityView.addEventListener('click', (e) => {
-        if (e.target === cityView) closeCityView();
     });
     // 城市名可点击：展开城市下拉列表
     cityViewTitle.addEventListener('click', (e) => {

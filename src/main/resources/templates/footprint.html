@@ -172,7 +172,7 @@
     <!-- 城市足迹全屏视图：左侧足迹 Tab 卡片 + 右侧详情 -->
     <div id="cityView" class="fp-sheet" role="dialog" aria-modal="true" aria-label="城市足迹" aria-hidden="true">
         <div class="city-view-top">
-            <button id="cityViewBack" class="fp-btn" type="button" aria-label="返回地球">
+            <button id="cityViewBack" class="city-view-back" type="button" aria-label="返回地球">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="9"/>
                     <ellipse cx="12" cy="12" rx="4" ry="9"/>
@@ -181,33 +181,31 @@
                 <span id="cityViewBackLabel">返回地球</span>
             </button>
             <div class="city-view-head">
-                <!-- 标题行：足迹 / 城市名 / 统计。到访条刻意放到它下面另起一行，
-                     否则到访一多就会把这行撑宽，把城市名顶到一边 -->
-                <div class="city-view-headline">
-                    <h2 class="city-view-title-head" aria-label="城市名称">
-                        <button type="button" id="cityViewTitle" class="city-title-options"
-                                aria-haspopup="listbox" aria-expanded="false" aria-label="切换城市">城市</button>
-                    </h2>
-                    <p id="cityViewStats"></p>
-                </div>
-                <div class="city-view-meta" id="cityViewMeta" hidden>
-                    <div id="cityViewTimeline" class="city-view-timeline" hidden>
-                        <!-- 手机端折叠入口：桌面端由 CSS 隐藏，到访直接平铺成一行 -->
-                        <button type="button" id="cityViewTimelineToggle" class="city-view-timeline-toggle"
-                                aria-expanded="false" aria-controls="cityViewTimelineList" aria-label="展开到访记录">
-                            <span>到访</span><b id="cityViewTimelineCount">0</b><span>次</span>
-                            <i class="city-view-timeline-chevron" aria-hidden="true">▾</i>
-                        </button>
-                        <span class="city-view-timeline-label">到访</span>
-                        <ol id="cityViewTimelineList" class="city-view-timeline-list"></ol>
+                <div class="city-view-title-block">
+                    <div class="city-view-headline">
+                        <h2 class="city-view-title-head" aria-label="城市名称">
+                            <button type="button" id="cityViewTitle" class="city-title-options"
+                                    aria-haspopup="listbox" aria-expanded="false" aria-label="切换城市">
+                                <span id="cityViewTitleText">城市</span>
+                            </button>
+                        </h2>
                     </div>
-                    <button id="cityViewTickets" class="city-view-tickets fp-btn" type="button" hidden>看这座城市的票根</button>
+                    <p id="cityViewStats"></p>
                 </div>
                 <div id="cityViewCityList" class="city-view-city-list" role="listbox" aria-label="城市列表" hidden></div>
             </div>
-            <div class="city-view-nav">
-                <button id="cityViewPrevCity" class="fp-btn" type="button" aria-label="上一个城市">‹</button>
-                <button id="cityViewNextCity" class="fp-btn" type="button" aria-label="下一个城市">›</button>
+            <div class="city-view-actions">
+                <button id="cityViewTickets" class="city-view-tickets fp-btn" type="button" hidden
+                        aria-label="查看这座城市的票根">
+                    <svg class="city-view-tickets-icon" viewBox="0 0 24 24" width="16" height="16" fill="none"
+                         stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
+                         aria-hidden="true">
+                        <path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4V8Z"/>
+                        <path d="M14 6v12" stroke-dasharray="2 2"/>
+                    </svg>
+                    <span class="city-view-tickets-label">票根</span>
+                    <span id="cityViewTicketCount" class="city-view-ticket-count" hidden>0</span>
+                </button>
             </div>
         </div>
         <div class="city-view-body" id="cityViewBody">

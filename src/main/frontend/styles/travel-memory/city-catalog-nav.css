@@ -1,5 +1,6 @@
         /* ============ 城市图片墙：左侧足迹目录 ============
-           一条足迹一枚圆角标签：序号 / 圆形缩略图 / 足迹名（快看世界体）+ 日期与照片数。
+           一条足迹一枚圆角标签：圆形缩略图 / 足迹名（快看世界体）+ 到访顺序、日期与照片数。
+           列表按最近到访优先，第一项带“最近”标记。
            常态是浅底，悬停换白底并上浮，当前项是强调色浅底。手机端改成横排胶囊，见 city-gallery-mobile.css。 */
         .city-tabs {
             position: relative;
@@ -27,7 +28,7 @@
         .city-tab {
             position: relative;
             display: grid;
-            grid-template-columns: 20px 52px minmax(0, 1fr);
+            grid-template-columns: 52px minmax(0, 1fr);
             align-items: center;
             gap: 12px;
             width: 100%;
@@ -84,16 +85,6 @@
             border-radius: var(--fp-radius-control);
             background: var(--fp-accent);
         }
-        .city-tab-index {
-            align-self: center;
-            color: var(--fp-ink-faint);
-            font-size: var(--fp-size-xs);
-            font-variant-numeric: tabular-nums;
-            text-align: center;
-        }
-        .city-tab.active .city-tab-index {
-            color: var(--fp-accent);
-        }
         .city-tab-thumb {
             position: relative;
             width: 52px;
@@ -125,12 +116,19 @@
         .city-tab-meta {
             display: flex;
             flex-wrap: wrap;
-            gap: 2px 10px;
+            gap: 2px 8px;
             margin-top: 4px;
             color: var(--fp-ink-faint);
             font-size: var(--fp-size-xs);
             line-height: 1.4;
             font-variant-numeric: tabular-nums;
+        }
+        .city-tab-visit {
+            color: var(--fp-ink-soft);
+        }
+        .city-tab-recent {
+            color: var(--fp-accent);
+            font-weight: 500;
         }
         @media (max-width: 1020px) {
             .city-tabs {
