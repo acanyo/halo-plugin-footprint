@@ -159,6 +159,7 @@ body.footprint-groups-open #pageIntro {
     padding: 0;
 }
 .group-library-filters button {
+    position: relative;
     min-height: 32px;
     padding: 0 13px;
     border: 1px solid var(--fp-rule);
@@ -168,6 +169,19 @@ body.footprint-groups-open #pageIntro {
     font: inherit;
     font-size: var(--fp-size-xs);
     cursor: pointer;
+    transition:
+        transform var(--fp-dur) var(--fp-ease),
+        border-color var(--fp-dur) var(--fp-ease),
+        background-color var(--fp-dur) var(--fp-ease),
+        box-shadow var(--fp-dur) var(--fp-ease),
+        color var(--fp-dur) var(--fp-ease);
+}
+.group-library-filters button:hover {
+    transform: translateY(-1px);
+    border-color: var(--fp-rule-strong);
+}
+.group-library-filters button:active {
+    transform: scale(0.96);
 }
 .group-library-filters button b {
     margin-left: 6px;
@@ -179,6 +193,7 @@ body.footprint-groups-open #pageIntro {
 .group-library-filters button[aria-pressed="true"] {
     border-color: var(--fp-accent);
     background: var(--fp-accent-soft);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--fp-accent-soft) 68%, transparent);
     color: var(--fp-ink);
 }
 .group-library-search input {
@@ -209,6 +224,40 @@ body.footprint-groups-open #pageIntro {
     overscroll-behavior: contain;
     scrollbar-color: var(--fp-rule-strong) transparent;
     scrollbar-width: thin;
+}
+.group-library-list.is-filter-swapping[data-filter-direction="forward"] .group-library-card,
+.group-library-list.is-filter-swapping[data-filter-direction="forward"] .group-library-empty {
+    animation: groupFilterCardInForward 330ms var(--fp-ease) backwards;
+    animation-delay: var(--group-card-delay, 0ms);
+}
+.group-library-list.is-filter-swapping[data-filter-direction="backward"] .group-library-card,
+.group-library-list.is-filter-swapping[data-filter-direction="backward"] .group-library-empty {
+    animation: groupFilterCardInBackward 330ms var(--fp-ease) backwards;
+    animation-delay: var(--group-card-delay, 0ms);
+}
+@keyframes groupFilterCardInForward {
+    from {
+        opacity: 0;
+        filter: blur(3px);
+        transform: translate3d(14px, 8px, 0) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        filter: none;
+        transform: none;
+    }
+}
+@keyframes groupFilterCardInBackward {
+    from {
+        opacity: 0;
+        filter: blur(3px);
+        transform: translate3d(-14px, 8px, 0) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        filter: none;
+        transform: none;
+    }
 }
 .group-library-section + .group-library-section {
     margin-top: 24px;
@@ -1705,6 +1754,7 @@ body.footprint-group-map-mode #map-stats {
     width: min(100% - 48px, 1392px);
     margin: 7px auto 0;
     flex: none;
+    animation: groupWishStatusFiltersIn 260ms var(--fp-ease) both;
 }
 .group-wish-status-filters button {
     display: inline-flex;
@@ -1721,11 +1771,35 @@ body.footprint-group-map-mode #map-stats {
     font: inherit;
     font-size: var(--fp-size-xs);
     cursor: pointer;
+    transition:
+        transform var(--fp-dur) var(--fp-ease),
+        border-color var(--fp-dur) var(--fp-ease),
+        background-color var(--fp-dur) var(--fp-ease),
+        box-shadow var(--fp-dur) var(--fp-ease),
+        color var(--fp-dur) var(--fp-ease);
+}
+.group-wish-status-filters button:hover {
+    transform: translateY(-1px);
+    border-color: var(--fp-rule-strong);
+}
+.group-wish-status-filters button:active {
+    transform: scale(0.96);
 }
 .group-wish-status-filters button[aria-pressed="true"] {
     border-color: var(--fp-accent);
     background: var(--fp-accent-soft);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--fp-accent-soft) 68%, transparent);
     color: var(--fp-accent);
+}
+@keyframes groupWishStatusFiltersIn {
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
 }
 .group-wish-detail {
     max-width: 980px;
@@ -2227,6 +2301,21 @@ body.footprint-group-map-mode #map-stats {
     }
     .group-map-dock {
         animation: none;
+    }
+    .group-library-list.is-filter-swapping .group-library-card,
+    .group-library-list.is-filter-swapping .group-library-empty,
+    .group-wish-status-filters {
+        animation: none;
+    }
+    .group-library-filters button,
+    .group-wish-status-filters button {
+        transition: none;
+    }
+    .group-library-filters button:hover,
+    .group-library-filters button:active,
+    .group-wish-status-filters button:hover,
+    .group-wish-status-filters button:active {
+        transform: none;
     }
 }
 

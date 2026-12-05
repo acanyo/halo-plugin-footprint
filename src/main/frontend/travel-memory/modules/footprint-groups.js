@@ -37,6 +37,9 @@ const MEMBER_PAGE_SIZE = 24;
 const BACKGROUND_INERT_IDS = ['topNav', 'view-3d', 'view-2d', 'backGlobeBtn', 'cityFillFloatBtn'];
 const BACKGROUND_CLICK_SLOP = 6;
 const UPDATED_AT_ANNOTATION = 'footprint.lik.cc/updated-at';
+const GROUP_FILTER_ORDER = ['all', 'trip', 'collection', 'wish'];
+const WISH_FILTER_ORDER = ['all', ...WISH_STATUS_ORDER];
+const LIST_SWAP_ANIMATION_MS = 540;
 
 let deps = null;
 let groups = [];
@@ -620,11 +623,41 @@ function bindGroupCards() {
     });
 }
 
-function renderListItems() {
+function filterMotionDirection(previous, next, order) {
+    const previousIndex = order.indexOf(previous);
+    const nextIndex = order.indexOf(next);
+    return nextIndex >= 0 && nextIndex < previousIndex
+        ? 'backward'
+        : 'forward';
+}
+
+function animateListItems(list, direction) {
+    if (!list) return;
+    window.clearTimeout(list.filterSwapTimer);
+    list.classList.remove('is-filter-swapping');
+    list.dataset.filterDirection = direction;
+    [...list.querySelectorAll('.group-library-card')].forEach((card, index) => {
+        card.style.setProperty(
+            '--group-card-delay',
+            Math.min(index, 8) * 24 + 'ms'
+        );
+    });
+    void list.offsetWidth;
+    list.classList.add('is-filter-swapping');
+    list.filterSwapTimer = window.setTimeout(() => {
+        list.classList.remove('is-filter-swapping');
+        list.filterSwapTimer = 0;
+    }, LIST_SWAP_ANIMATION_MS);
+}
+
+function renderListItems(options = {}) {
     const list = view?.querySelector('.group-library-list');
     if (!list) return;
     list.innerHTML = listItemsHtml();
     bindGroupCards();
+    if (options.animate) {
+        animateListItems(list, options.direction || 'forward');
+    }
 }
 
 function syncWishStatusButtons() {
@@ -711,15 +744,24 @@ function renderList(options = {}) {
     view.querySelectorAll('[data-group-filter]').forEach(button => {
         button.addEventListener('click', () => {
             const nextFilter = button.dataset.groupFilter || 'all';
+            const direction = filterMotionDirection(
+                activeFilter,
+                nextFilter,
+                GROUP_FILTER_ORDER
+            );
             activeFilter = nextFilter;
             const list = view.querySelector('.group-library-list');
             if (list) listScrollTop = 0;
-            renderList({ animateTop: false });
+            renderList({
+                animateTop: false,
+                animateList: true,
+                direction
+            });
             const nextButton = view.querySelector(
                 `[data-group-filter="${CSS.escape(nextFilter)}"]`
             );
             nextButton?.focus({ preventScroll: true });
-            announce(`已切换到${button.querySelector('span')?.textContent || '全部'}，共 ${filteredGroups().length + (activeFilter === 'wish' ? wishes.length : 0)} 条`);
+            announce(`已切换到${button.querySelector('span')?.textContent || '全部'}，共 ${filterCounts()[nextFilter]} 条`);
         });
     });
     const search = view.querySelector('.group-library-search input');
@@ -751,11 +793,24 @@ function renderList(options = {}) {
     });
     view.querySelectorAll('[data-wish-status-filter]').forEach(button => {
         button.addEventListener('click', () => {
-            wishStatusFilter = button.dataset.wishStatusFilter || 'all';
+            const nextStatus = button.dataset.wishStatusFilter || 'all';
+            const direction = filterMotionDirection(
+                wishStatusFilter,
+                nextStatus,
+                WISH_FILTER_ORDER
+            );
+            wishStatusFilter = nextStatus;
             syncWishStatusButtons();
-            renderListItems();
+            renderListItems({ animate: true, direction });
+            announce(`未来足迹已切换到${button.textContent.trim() || '全部状态'}，共 ${filteredWishes().length} 条`);
         });
     });
+    if (options.animateList) {
+        animateListItems(
+            view.querySelector('.group-library-list'),
+            options.direction || 'forward'
+        );
+    }
     if (options.restore) {
         requestAnimationFrame(() => {
             const list = view.querySelector('.group-library-list');
