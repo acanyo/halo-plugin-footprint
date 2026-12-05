@@ -70,6 +70,10 @@
             color: var(--fp-accent);
             font-variant-numeric: tabular-nums;
         }
+        #pageIntro .intro-figures small {
+            font: inherit;
+            color: inherit;
+        }
         #pageIntro .intro-fact {
             margin: 10px 0 0;
             font-size: var(--fp-size-sm);

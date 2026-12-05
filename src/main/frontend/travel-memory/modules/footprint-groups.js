@@ -11,6 +11,7 @@ import {
 } from './footprint-group-model.js';
 import { formatLatitude, formatLongitude } from './survey-format.js';
 import {
+    WISH_MAP_STATUS_ORDER,
     WISH_STATUS_ORDER,
     wishStatusKey,
     wishStatusLabel
@@ -28,10 +29,12 @@ const mapDockMeter = document.getElementById('footprintGroupMapMeter');
 const mapDockPrev = document.getElementById('footprintGroupMapPrev');
 const mapDockNext = document.getElementById('footprintGroupMapNext');
 const mapDockExit = document.getElementById('footprintGroupMapExit');
+const mapWishFilters = document.getElementById('footprintGroupMapWishFilters');
 const mapSceneModeButton = document.getElementById('footprintGroupMapSceneMode');
 const liveRegion = document.getElementById('footprintGroupsLive');
 const globeButton = document.getElementById('footprintGroupsBtn');
 const mapButton = document.getElementById('groupGalleryBtn2d');
+const pageIntro = document.getElementById('pageIntro');
 
 const MEMBER_PAGE_SIZE = 24;
 const BACKGROUND_INERT_IDS = ['topNav', 'view-3d', 'view-2d', 'backGlobeBtn', 'cityFillFloatBtn'];
@@ -68,6 +71,8 @@ let inertSnapshot = [];
 let backgroundPointerStart = null;
 let wishLayerVisible = false;
 let wishLayerMapMode = false;
+let mapWishStatusFilter = 'all';
+let introContentSnapshot = null;
 
 function announce(message) {
     if (!liveRegion) return;
@@ -228,6 +233,167 @@ function wishPlanText(wish) {
         ? `${year} 年${Number.isFinite(month) && month > 0 ? ` ${month} 月` : ''}`
         : '';
     return [date, note].filter(Boolean).join('，') || '计划时间待定';
+}
+
+function mapWishes() {
+    return wishes.filter(wish =>
+        WISH_MAP_STATUS_ORDER.includes(wishStatusKey(wish?.spec?.status))
+    );
+}
+
+function filteredMapWishes() {
+    return mapWishes().filter(wish =>
+        mapWishStatusFilter === 'all' ||
+        wishStatusKey(wish.spec.status) === mapWishStatusFilter
+    );
+}
+
+function captureIntroContent() {
+    if (!pageIntro || introContentSnapshot) return;
+    const value = id => document.getElementById(id);
+    introContentSnapshot = {
+        title: pageIntro.querySelector('.intro-title')?.textContent || '',
+        description: pageIntro.querySelector('.intro-desc')?.textContent || '',
+        total: value('introTotal')?.textContent || '',
+        totalLabel: value('introTotalLabel')?.textContent || '',
+        cities: value('introCities')?.textContent || '',
+        citiesLabel: value('introCitiesLabel')?.textContent || '',
+        span: value('introSpan')?.textContent || '',
+        spanHidden: value('introSpanRow')?.hidden ?? true,
+        extentPrefix: value('introExtentPrefix')?.textContent || '',
+        extent: value('introExtent')?.textContent || '',
+        extentHidden: value('introExtentRow')?.hidden ?? true,
+        hint: value('introHint')?.textContent || ''
+    };
+}
+
+function setIntroText(id, text) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = text;
+}
+
+function renderWishMapIntro() {
+    if (!pageIntro) return;
+    captureIntroContent();
+    const visible = filteredMapWishes();
+    const counts = Object.fromEntries(
+        WISH_MAP_STATUS_ORDER.map(status => [status, 0])
+    );
+    const regions = new Set();
+    visible.forEach(wish => {
+        counts[wishStatusKey(wish.spec.status)] += 1;
+        const region = [wish.spec.province, wish.spec.city]
+            .filter(Boolean)
+            .join(' / ');
+        if (region) regions.add(region);
+    });
+    const nextPlan = visible
+        .filter(wish => Number(wish.spec.plannedYear) > 0)
+        .sort((a, b) => {
+            const planA = Number(a.spec.plannedYear) * 100 +
+                (Number(a.spec.plannedMonth) || 0);
+            const planB = Number(b.spec.plannedYear) * 100 +
+                (Number(b.spec.plannedMonth) || 0);
+            return planA - planB;
+        })[0];
+    const statusText = WISH_MAP_STATUS_ORDER
+        .map(status => `${wishStatusLabel(status)} ${counts[status]}`)
+        .join('，');
+    const isAll = mapWishStatusFilter === 'all';
+    const activeLabel = wishStatusLabel(mapWishStatusFilter);
+    pageIntro.classList.add('is-wish-intro');
+    const title = pageIntro.querySelector('.intro-title');
+    const description = pageIntro.querySelector('.intro-desc');
+    if (title) title.textContent = '未来足迹';
+    if (description) {
+        description.textContent = isAll
+            ? '把还没抵达的心愿铺在地球上：' + statusText + '。'
+            : `正在地球上看${activeLabel}地点：共 ${visible.length} 个。`;
+    }
+    setIntroText('introTotal', String(visible.length));
+    setIntroText('introTotalLabel', isAll ? '个待出发' : `个${activeLabel}`);
+    setIntroText('introCities', String(isAll ? counts.booked : regions.size));
+    setIntroText('introCitiesLabel', isAll ? '个已订票' : '个地区');
+    setIntroText('introSpan', nextPlan
+        ? '最近计划 ' + wishPlanText(nextPlan)
+        : '计划时间待定');
+    setIntroText('introExtentPrefix', '覆盖');
+    setIntroText('introExtent', regions.size + ' 个地区');
+    setIntroText('introHint', '拖动地球查看，点一个未来足迹地点');
+    const spanRow = document.getElementById('introSpanRow');
+    const extentRow = document.getElementById('introExtentRow');
+    if (spanRow) spanRow.hidden = false;
+    if (extentRow) extentRow.hidden = regions.size === 0;
+}
+
+function syncMapWishFilters() {
+    if (!mapWishFilters) return;
+    const all = mapWishes();
+    const counts = Object.fromEntries(
+        WISH_MAP_STATUS_ORDER.map(status => [
+            status,
+            all.filter(wish =>
+                wishStatusKey(wish.spec.status) === status
+            ).length
+        ])
+    );
+    mapWishFilters.querySelectorAll('[data-wish-map-status]').forEach(button => {
+        const status = button.dataset.wishMapStatus || 'all';
+        const count = status === 'all' ? all.length : (counts[status] || 0);
+        const badge = button.querySelector('b');
+        if (badge) badge.textContent = String(count);
+        button.setAttribute(
+            'aria-pressed',
+            String(status === mapWishStatusFilter)
+        );
+    });
+}
+
+function refreshWishLayerMap() {
+    const visible = filteredMapWishes();
+    syncMapWishFilters();
+    deps.setWishLayerVisible?.(true, visible);
+    renderWishMapIntro();
+    const label = mapWishStatusFilter === 'all'
+        ? '全部'
+        : wishStatusLabel(mapWishStatusFilter);
+    if (mapDockStation) {
+        mapDockStation.textContent = `${label}，共 ${visible.length} 个地点`;
+    }
+    if (mapDockProgress) {
+        mapDockProgress.textContent = mapWishStatusFilter === 'all'
+            ? '只显示未实现的心愿地点'
+            : `当前只看${label}地点`;
+    }
+    if (mapDockMeta) {
+        mapDockMeta.textContent = mapWishStatusFilter === 'all'
+            ? '心愿、计划中与已订票地点，不包含已实现地点'
+            : `${label}地点，不包含已实现地点`;
+    }
+    return visible;
+}
+
+function restoreIntroContent() {
+    if (!pageIntro || !introContentSnapshot) return;
+    const snapshot = introContentSnapshot;
+    const title = pageIntro.querySelector('.intro-title');
+    const description = pageIntro.querySelector('.intro-desc');
+    if (title) title.textContent = snapshot.title;
+    if (description) description.textContent = snapshot.description;
+    setIntroText('introTotal', snapshot.total);
+    setIntroText('introTotalLabel', snapshot.totalLabel);
+    setIntroText('introCities', snapshot.cities);
+    setIntroText('introCitiesLabel', snapshot.citiesLabel);
+    setIntroText('introSpan', snapshot.span);
+    setIntroText('introExtentPrefix', snapshot.extentPrefix);
+    setIntroText('introExtent', snapshot.extent);
+    setIntroText('introHint', snapshot.hint);
+    const spanRow = document.getElementById('introSpanRow');
+    const extentRow = document.getElementById('introExtentRow');
+    if (spanRow) spanRow.hidden = snapshot.spanHidden;
+    if (extentRow) extentRow.hidden = snapshot.extentHidden;
+    pageIntro.classList.remove('is-wish-intro');
+    introContentSnapshot = null;
 }
 
 function wishRegionText(wish) {
@@ -1414,6 +1580,8 @@ function applyWishMapView(wish) {
     if (mapDockNext) mapDockNext.hidden = true;
     if (mapDockExit) mapDockExit.textContent = '退出查看';
     if (returnButton) returnButton.textContent = '返回未来足迹';
+    mapDock?.classList.remove('is-wish-layer');
+    if (mapWishFilters) mapWishFilters.hidden = true;
     if (mapDock) mapDock.hidden = false;
     syncWishSceneModeControl();
     deps.showWishOnMap?.(wish);
@@ -1423,6 +1591,7 @@ function applyWishMapView(wish) {
 function applyWishLayerMapMode() {
     if (!wishLayerVisible || !wishes.some(wish => wish.spec.status !== 'visited')) return;
     wishLayerMapMode = true;
+    mapWishStatusFilter = 'all';
     activeGroup = null;
     activeWish = null;
     activeFromMap = false;
@@ -1430,32 +1599,32 @@ function applyWishLayerMapMode() {
     document.body.classList.add('footprint-group-map-mode');
     globeButton?.setAttribute('aria-pressed', 'true');
     mapButton?.setAttribute('aria-pressed', 'true');
-    const visible = wishes.filter(wish => wish.spec.status !== 'visited');
     if (mapDockType) mapDockType.textContent = '未来足迹';
     if (mapDockTitle) mapDockTitle.textContent = '未来足迹';
-    if (mapDockStation) mapDockStation.textContent = `共 ${visible.length} 个地点`;
-    if (mapDockProgress) mapDockProgress.textContent = '只显示未实现的心愿地点';
-    if (mapDockMeta) {
-        mapDockMeta.textContent = '心愿、计划中与已订票地点，不包含已实现地点';
-    }
     if (mapDockMeter) mapDockMeter.hidden = true;
     if (mapDockPrev) mapDockPrev.hidden = true;
     if (mapDockNext) mapDockNext.hidden = true;
     if (mapDockExit) mapDockExit.textContent = '退出地图显示';
     if (returnButton) returnButton.textContent = '返回未来足迹';
+    mapDock?.classList.add('is-wish-layer');
+    if (mapWishFilters) mapWishFilters.hidden = false;
     if (mapDock) mapDock.hidden = false;
     syncWishSceneModeControl();
-    deps.setWishLayerVisible?.(true, wishes);
+    const visible = refreshWishLayerMap();
     announce(`已进入未来足迹地图显示，共 ${visible.length} 个地点`);
 }
 
 function exitWishLayerMap() {
     wishLayerMapMode = false;
     wishLayerVisible = false;
+    mapWishStatusFilter = 'all';
+    restoreIntroContent();
     deps.setWishLayerVisible?.(false, wishes);
     deps.resumeAutoRotate('wish-layer-map');
     document.body.classList.remove('footprint-group-map-mode');
+    mapDock?.classList.remove('is-wish-layer');
     if (mapDock) mapDock.hidden = true;
+    if (mapWishFilters) mapWishFilters.hidden = true;
     syncWishSceneModeControl();
     globeButton?.setAttribute('aria-pressed', 'false');
     mapButton?.setAttribute('aria-pressed', 'false');
@@ -1502,11 +1671,14 @@ function clearMapGroup() {
 
 function clearWishMap() {
     wishLayerMapMode = false;
+    mapWishStatusFilter = 'all';
     deps.clearWishOnMap?.();
     deps.resumeAutoRotate('wish-map');
     activeFromMap = false;
     document.body.classList.remove('footprint-group-map-mode');
+    mapDock?.classList.remove('is-wish-layer');
     if (mapDock) mapDock.hidden = true;
+    if (mapWishFilters) mapWishFilters.hidden = true;
     syncWishSceneModeControl();
     globeButton?.setAttribute('aria-pressed', 'false');
     mapButton?.setAttribute('aria-pressed', 'false');
@@ -1728,6 +1900,16 @@ export function setupFootprintGroups(d) {
     }
     mapDockPrev?.addEventListener('click', () => stepMapMember(-1));
     mapDockNext?.addEventListener('click', () => stepMapMember(1));
+    mapWishFilters?.querySelectorAll('[data-wish-map-status]').forEach(button => {
+        button.addEventListener('click', () => {
+            mapWishStatusFilter = button.dataset.wishMapStatus || 'all';
+            const visible = refreshWishLayerMap();
+            const label = mapWishStatusFilter === 'all'
+                ? '全部'
+                : wishStatusLabel(mapWishStatusFilter);
+            announce(`地图已切换到${label}，共 ${visible.length} 个地点`);
+        });
+    });
     mapSceneModeButton?.addEventListener('click', () => deps.toggleViewMode?.());
     mapDockExit?.addEventListener('click', () => {
         if (wishLayerMapMode) exitWishLayerMap();
@@ -1795,7 +1977,8 @@ export function initFootprintGroups() {
 
     document.addEventListener('footprints:loaded', () => {
         refreshResolvedGroups();
-        if (wishLayerVisible) deps.setWishLayerVisible?.(true, wishes);
+        if (wishLayerMapMode) refreshWishLayerMap();
+        else if (wishLayerVisible) deps.setWishLayerVisible?.(true, wishes);
         if (view && view.classList.contains('show')) {
             if (activeWish) renderWishDetail();
             else if (activeGroup) renderDetail();
@@ -1809,7 +1992,8 @@ export function initFootprintGroups() {
         } else if (activeGroup && activeFromMap && !view.classList.contains('show')) {
             deps.applyGroupOnMap(activeGroup);
         } else if (wishLayerVisible) {
-            deps.setWishLayerVisible?.(true, wishes);
+            deps.setWishLayerVisible?.(true,
+                wishLayerMapMode ? filteredMapWishes() : wishes);
         }
     });
 

@@ -742,12 +742,12 @@
         <p class="intro-desc"></p>
         <!-- 两个大数字并排，下面两行小字；数据来自足迹，由 updateIntroStats 填写 -->
         <div class="intro-figures">
-            <p><span id="introTotal">0</span>条足迹</p>
-            <p><span id="introCities">0</span>座城市</p>
+            <p><span id="introTotal">0</span><small id="introTotalLabel">条足迹</small></p>
+            <p><span id="introCities">0</span><small id="introCitiesLabel">座城市</small></p>
         </div>
         <p class="intro-fact" id="introSpanRow" hidden><span id="introSpan"></span></p>
-        <p class="intro-fact" id="introExtentRow" hidden>最北到过 <span id="introExtent"></span></p>
-        <p class="intro-hint">拖动地球查看，点一个城市展开</p>
+        <p class="intro-fact" id="introExtentRow" hidden><span id="introExtentPrefix">最北到过</span> <span id="introExtent"></span></p>
+        <p class="intro-hint" id="introHint">拖动地球查看，点一个城市展开</p>
     </div>
 
     <!-- 足迹卡（条目层）：单条记录的玻璃卡，照片在上，点击地球上的标记点后从标记处弹出 -->
@@ -949,6 +949,13 @@
         <div class="group-map-progress-row">
             <b id="footprintGroupMapStation"></b>
             <span id="footprintGroupMapProgress"></span>
+            <div id="footprintGroupMapWishFilters" class="group-map-wish-filters"
+                 role="group" aria-label="筛选未来足迹状态" hidden>
+                <button type="button" data-wish-map-status="all" aria-pressed="true">全部 <b>0</b></button>
+                <button type="button" data-wish-map-status="wish" aria-pressed="false">心愿 <b>0</b></button>
+                <button type="button" data-wish-map-status="planning" aria-pressed="false">计划中 <b>0</b></button>
+                <button type="button" data-wish-map-status="booked" aria-pressed="false">已订票 <b>0</b></button>
+            </div>
         </div>
         <div id="footprintGroupMapMeter" class="group-map-meter" role="progressbar"
              aria-label="旅程站点进度" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
