@@ -77,6 +77,14 @@ export interface FootprintGroupSpec {
   coverFocus?: "center" | "top" | "bottom" | "left" | "right";
   memberNames: string[];
   memberOrderMode?: "time" | "manual";
+  collectionGroupMode?:
+    | "none"
+    | "province"
+    | "city"
+    | "provinceCity"
+    | "footprintType"
+    | "year"
+    | "month";
   sortOrder?: number;
   pinned?: boolean;
   targetCount?: number;

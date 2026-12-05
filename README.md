@@ -57,9 +57,11 @@
 
 - 我的旅途集：从已有足迹中组合“2026 国庆川西行”这类按访问时间排序的旅程，或“五岳”这类带目标完成度的主题收藏；
   支持自定义封面、公开/私密、关联游记、足迹类型筛选，并在 2D / 3D 地图中隐藏非成员、绘制旅程路线。
+  收藏还可按省份、城市、省市、足迹类型、访问年份或访问年月分组。
 - 城记：城市卡片墙 → 城市相册 → 图片灯箱；可选「去年今天」「足迹洞察」「旅行明信片」。
 - 城市记忆墙：从城记顶栏进入，把全部足迹照片、票根和城市标记铺成一整面可游览、可导出的城市视觉档案。
 - 未来足迹：把想去、计划中、已订票和已实现的地点单独整理；公开记录会出现在前台「旅途」列表，未实现地点还会进入 2D / 3D 地图图层。
+  前台未来足迹按已订票、计划中、心愿和已实现分组展示。
 - 票根册：票夹 / 横向长串两种样式；可选「重走一遍」放映、「时间有色」、「命运抽票」、「未寄出的明信片」、「护照集章」。
 - 世界这本书：three.js 书架，每个省一本，屋子的配色随书变。
 - 留言板：3D 底部坞和 2D 控制栏都有「留言板」，点开是整页一个 Halo 评论区。需要安装评论组件插件并在站点设置里开启评论，否则按钮不显示。
@@ -296,12 +298,14 @@
 | `spec.visibility` | string | `public` 公开 / `private` 私密 |
 | `spec.cover` | string | 可选自定义封面 |
 | `spec.memberNames` | array | 成员足迹的 `metadata.name`，最多 500 条 |
+| `spec.memberOrderMode` | string | 收藏成员排序：`time` 按访问时间 / `manual` 手动顺序 |
+| `spec.collectionGroupMode` | string | 收藏分组：`none` / `province` / `city` / `provinceCity` / `footprintType` / `year` / `month` |
 | `spec.targetCount` | integer | 收藏目标总数，可空 |
 | `spec.article` | string | 关联文章（站内路径）或自定义链接 |
 | `spec.footprintTypes` | array | 从高级设置“足迹类型”中选择，可多选 |
 
 旅程成员始终按成员足迹的 `spec.createTime` 从早到晚展示；收藏允许为空。删除足迹不会级联删除收藏，
-删除收藏也不会删除任何足迹。
+删除收藏也不会删除任何足迹。`collectionGroupMode` 仅用于收藏，缺省或未知值按 `none` 不分组处理。
 
 未来足迹使用独立模型 `FootprintWish`，同样属于 `footprint.lik.cc/v1alpha1`：
 

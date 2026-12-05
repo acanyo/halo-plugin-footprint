@@ -1,9 +1,40 @@
-import type { Footprint, FootprintGroup } from "@/api/models";
+import type { Footprint, FootprintGroup, FootprintGroupSpec } from "@/api/models";
 
 export const MAX_GROUP_MEMBERS = 500;
 export const GROUP_PINNED_ANNOTATION = "footprint.lik.cc/pinned";
 export const GROUP_SORT_ORDER_ANNOTATION = "footprint.lik.cc/sort-order";
 export const GROUP_UPDATED_AT_ANNOTATION = "footprint.lik.cc/updated-at";
+
+export type CollectionGroupMode = NonNullable<FootprintGroupSpec["collectionGroupMode"]>;
+
+export const COLLECTION_GROUP_MODE_OPTIONS: Array<{
+  label: string;
+  value: CollectionGroupMode;
+}> = [
+  { label: "不分组", value: "none" },
+  { label: "按省份", value: "province" },
+  { label: "按城市", value: "city" },
+  { label: "按省份和城市", value: "provinceCity" },
+  { label: "按足迹类型", value: "footprintType" },
+  { label: "按访问年份", value: "year" },
+  { label: "按访问年月", value: "month" },
+];
+
+const COLLECTION_GROUP_MODE_VALUES = new Set(
+  COLLECTION_GROUP_MODE_OPTIONS.map((option) => option.value),
+);
+
+export function normalizeCollectionGroupMode(value: unknown): CollectionGroupMode {
+  const mode = String(value || "").trim() as CollectionGroupMode;
+  return COLLECTION_GROUP_MODE_VALUES.has(mode) ? mode : "none";
+}
+
+export function collectionGroupModeLabel(value: unknown): string {
+  const mode = normalizeCollectionGroupMode(value);
+  return (
+    COLLECTION_GROUP_MODE_OPTIONS.find((option) => option.value === mode)?.label || "不分组"
+  );
+}
 
 export interface GroupRange {
   start?: string;
@@ -186,6 +217,12 @@ export function validateFootprintGroup(
   }
   if (spec.visibility !== "public" && spec.visibility !== "private") {
     return FAIL("请选择公开或私密");
+  }
+  if (
+    spec.collectionGroupMode &&
+    !COLLECTION_GROUP_MODE_VALUES.has(spec.collectionGroupMode)
+  ) {
+    return FAIL("收藏分组方式不正确");
   }
   if (
     spec.memberOrderMode &&

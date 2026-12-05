@@ -5,6 +5,7 @@
  */
 
 import {
+    groupCollectionMembers,
     groupDistanceText,
     resolveFootprintGroups,
     wishStatusRank
@@ -37,12 +38,18 @@ const mapButton = document.getElementById('groupGalleryBtn2d');
 const pageIntro = document.getElementById('pageIntro');
 
 const MEMBER_PAGE_SIZE = 24;
+const LIST_PAGE_SIZE = 40;
 const BACKGROUND_INERT_IDS = ['topNav', 'view-3d', 'view-2d', 'backGlobeBtn', 'cityFillFloatBtn'];
 const BACKGROUND_CLICK_SLOP = 6;
 const UPDATED_AT_ANNOTATION = 'footprint.lik.cc/updated-at';
 const GROUP_FILTER_ORDER = ['all', 'trip', 'collection', 'wish'];
 const WISH_FILTER_ORDER = ['all', ...WISH_STATUS_ORDER];
 const LIST_SWAP_ANIMATION_MS = 540;
+const GROUP_SECTION_COPY = Object.freeze({
+    trip: '从启程到归途，走过的路都在这里续成章节。',
+    collection: '把散落各地的心动风景，收进同一本主题旅行册。',
+    wish: '把尚未抵达的地方留给下一章，等出发把心愿写成足迹。'
+});
 
 let deps = null;
 let groups = [];
@@ -62,6 +69,7 @@ let listFocusKey = '';
 let detailScrollTop = 0;
 let detailFocusKey = '';
 let visibleMemberCount = MEMBER_PAGE_SIZE;
+let visibleListCount = LIST_PAGE_SIZE;
 let mapMemberIndex = 0;
 let mapMemberActivated = false;
 let mapFocusTimer = 0;
@@ -73,6 +81,8 @@ let wishLayerVisible = false;
 let wishLayerMapMode = false;
 let mapWishStatusFilter = 'all';
 let introContentSnapshot = null;
+let listLayoutObserver = null;
+let listLayoutFrame = 0;
 
 function announce(message) {
     if (!liveRegion) return;
@@ -566,8 +576,10 @@ function allListEntries() {
     });
 }
 
-function cardHtml(group) {
-    return group.groupType === 'trip' ? tripCardHtml(group) : collectionCardHtml(group);
+function cardHtml(group, index = 0) {
+    return group.groupType === 'trip'
+        ? tripCardHtml(group, index < 2)
+        : collectionCardHtml(group, index < 3);
 }
 
 function groupChipsHtml(group) {
@@ -579,6 +591,25 @@ function groupChipsHtml(group) {
 
 function groupInitial(group, member) {
     return (member?.city || member?.name || group.title || '旅').slice(0, 1);
+}
+
+function imageLoadingAttrs(priority = false) {
+    return priority
+        ? 'loading="eager" decoding="async" fetchpriority="high"'
+        : 'loading="lazy" decoding="async"';
+}
+
+function syncMediaFrame(image) {
+    const frame = image?.closest?.('.group-media-frame');
+    if (!frame) return;
+    const ready = image.complete && image.naturalWidth > 0;
+    const failed = image.complete && image.naturalWidth === 0;
+    frame.classList.toggle('is-media-ready', ready);
+    frame.classList.toggle('is-media-error', failed);
+}
+
+function syncMediaFrames(root = view) {
+    root?.querySelectorAll?.('img.group-media-image').forEach(syncMediaFrame);
 }
 
 function groupPreviewImageUrls(group, limit = 3) {
@@ -609,31 +640,49 @@ function groupMemberPreviewImageUrls(group, limit = 4) {
     return urls;
 }
 
-function collectionPreviewHtml(group) {
-    const cover = groupPreviewImageUrls(group, 1)
-        .map(url => deps.cityCardImageUrl(url))[0];
+function collectionPreviewHtml(group, priority = false) {
+    const covers = groupPreviewImageUrls(group, 3)
+        .map(url => deps.cityCardImageUrl(url));
+    const fallback = escapeHtml(groupInitial(group, group.members[0]));
+    if (!covers.length) {
+        return `
+            <div class="group-card-cover group-card-cover--collection group-media-frame is-media-empty">
+                <span class="group-media-fallback" aria-hidden="true">${fallback}</span>
+            </div>`;
+    }
     return `
-        <div class="group-card-cover group-card-cover--collection">
-            ${cover
-                ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" style="--group-cover-focus: ${escapeHtml(group.coverFocus)}">`
-                : `<span aria-hidden="true">${escapeHtml(groupInitial(group, group.members[0]))}</span>`}
+        <div class="group-card-cover group-card-cover--collection group-collection-mosaic tile-count-${covers.length}">
+            ${covers.map((cover, index) => `
+                <span class="group-collection-mosaic-tile group-media-frame${index === 0 ? ' is-hero' : ''}">
+                    <span class="group-media-fallback" aria-hidden="true">${fallback}</span>
+                    <img class="group-media-image" src="${escapeHtml(cover)}" alt=""
+                        ${imageLoadingAttrs(priority && index === 0)}
+                        style="--group-cover-focus: ${escapeHtml(group.coverFocus)}">
+                </span>`).join('')}
         </div>`;
 }
 
-function tripCardHtml(group) {
+function tripCardHtml(group, priority = false) {
     const first = group.members[0];
     const last = group.members[group.members.length - 1];
+    const fallback = escapeHtml(groupInitial(group, first));
     return `
         <article class="group-library-card group-library-card--trip">
             <button type="button" class="group-library-card-hit" data-group-key="${escapeHtml(group.key)}"
                 aria-label="打开旅程路线：${escapeHtml(group.title)}"></button>
-            <div class="group-card-cover group-card-cover--trip">
+            <div class="group-card-cover group-card-cover--trip group-media-frame${group.cover ? '' : ' is-media-empty'}">
+                <span class="group-media-fallback" aria-hidden="true">${fallback}</span>
                 ${group.cover
-                    ? `<img src="${escapeHtml(group.cover)}" alt="" loading="lazy" style="--group-cover-focus: ${escapeHtml(group.coverFocus)}">`
-                    : `<span aria-hidden="true">${escapeHtml(groupInitial(group, first))}</span>`}
+                    ? `<img class="group-media-image" src="${escapeHtml(group.cover)}" alt=""
+                        ${imageLoadingAttrs(priority)}
+                        style="--group-cover-focus: ${escapeHtml(group.coverFocus)}">`
+                    : ''}
             </div>
             <div class="group-card-body">
-                <span class="group-card-label">旅程</span>
+                <div class="group-card-meta-line">
+                    <span class="group-card-label">旅程</span>
+                    <span>${escapeHtml(cardRangeText(group))}</span>
+                </div>
                 <h3>${escapeHtml(group.title)}</h3>
                 ${group.description ? `<p>${escapeHtml(group.description)}</p>` : ''}
                 <div class="group-trip-summary" aria-hidden="true">
@@ -644,21 +693,20 @@ function tripCardHtml(group) {
                 </div>
             </div>
             <footer class="group-card-footer">
-                <span>${escapeHtml(cardRangeText(group))}</span>
                 <span>${group.cityCount} 座城市，直线约 ${Math.round(group.distanceKm).toLocaleString('zh-CN')} 公里</span>
                 <span class="group-library-card-open">打开路线 <i aria-hidden="true">→</i></span>
             </footer>
         </article>`;
 }
 
-function collectionCardHtml(group) {
+function collectionCardHtml(group, priority = false) {
     const target = Math.max(group.targetCount || group.members.length, group.members.length, 1);
     const progress = Math.min(100, Math.round(group.members.length / target * 100));
     return `
         <article class="group-library-card group-library-card--collection">
             <button type="button" class="group-library-card-hit" data-group-key="${escapeHtml(group.key)}"
                 aria-label="打开主题收藏：${escapeHtml(group.title)}"></button>
-            ${collectionPreviewHtml(group)}
+            ${collectionPreviewHtml(group, priority)}
             <div class="group-card-body">
                 <div class="group-collection-card-heading">
                     <span class="group-card-label">主题收藏</span>
@@ -674,47 +722,290 @@ function collectionCardHtml(group) {
                 </div>
             </div>
             <footer class="group-card-footer">
-                <span>${escapeHtml(collectionRecentText(group))}</span>
                 <span>${group.cityCount} 座城市</span>
                 <span class="group-library-card-open">翻看收藏 <i aria-hidden="true">→</i></span>
             </footer>
         </article>`;
 }
 
-function wishCardHtml(wish) {
+function wishRowHtml(wish) {
     const realized = wish.spec.status === 'visited';
-    const tags = Array.isArray(wish.spec.tags) ? wish.spec.tags : [];
+    const tags = wishTags(wish);
     return `
-        <article class="group-library-card group-library-card--wish"
+        <button type="button" class="group-wish-row"
+            data-wish-key="${escapeHtml(wish.metadata.name)}"
             data-wish-status="${wishStatusKey(wish.spec.status)}">
-            <button type="button" class="group-library-card-hit" data-wish-key="${escapeHtml(wish.metadata.name)}"
-                aria-label="打开未来足迹：${escapeHtml(wish.spec.title)}"></button>
-            <div class="group-card-body group-wish-card-body">
-                <div class="group-wish-card-head">
-                    <span class="group-wish-status">${escapeHtml(wishStatusText(wish))}</span>
-                    ${wish.spec.pinned ? '<span class="group-chip">置顶</span>' : ''}
-                </div>
-                <h3>${escapeHtml(wish.spec.title)}</h3>
-                <p class="group-wish-region">${escapeHtml(wishRegionText(wish))}</p>
-                ${wish.spec.description
-                    ? `<p>${escapeHtml(wish.spec.description)}</p>`
+            <span class="group-wish-row-state">
+                <b class="group-wish-status">${escapeHtml(wishStatusText(wish))}</b>
+                ${wish.spec.pinned ? '<span class="group-chip">置顶</span>' : ''}
+            </span>
+            <span class="group-wish-row-place">
+                <strong>${escapeHtml(wish.spec.title)}</strong>
+                <small>${escapeHtml(wishRegionText(wish))}</small>
+            </span>
+            <span class="group-wish-row-plan">
+                <time>${escapeHtml(wishPlanText(wish))}</time>
+                ${realized
+                    ? `<small>${wish.spec.realizedFootprintName || wish.spec.realizedGroupName
+                        ? '已关联实现记录'
+                        : '等待关联足迹'}</small>`
                     : ''}
-                ${tags.length
-                    ? `<div class="group-library-types">${tags
-                        .map(tag => `<span class="group-chip">${escapeHtml(tag)}</span>`)
-                        .join('')}</div>`
-                    : ''}
-                <div class="group-wish-meta">
-                    <span>${escapeHtml(wishPlanText(wish))}</span>
-                    ${realized
-                        ? `<span>${wish.spec.realizedFootprintName || wish.spec.realizedGroupName
-                            ? '已关联实现记录'
-                            : '等待关联足迹'}</span>`
-                        : ''}
-                    <strong>查看地点 <i aria-hidden="true">→</i></strong>
-                </div>
+            </span>
+            ${tags.length
+                ? `<span class="group-wish-row-tags" data-single-line-tags>
+                    ${tags.map(tag =>
+                        `<span class="group-chip" data-single-line-tag>${escapeHtml(tag)}</span>`
+                    ).join('')}
+                    <span class="group-chip group-chip--more"
+                        data-single-line-tag-more hidden></span>
+                </span>`
+                : '<span class="group-wish-row-tags"></span>'}
+            <span class="group-wish-row-open">查看地点 <i aria-hidden="true">→</i></span>
+        </button>`;
+}
+
+function nextWishOf(items) {
+    const now = new Date();
+    const currentMonth = now.getFullYear() * 100 + now.getMonth() + 1;
+    return items
+        .filter(wish => {
+            if (wishStatusKey(wish?.spec?.status) === 'visited') return false;
+            const year = Number(wish?.spec?.plannedYear);
+            const month = Number(wish?.spec?.plannedMonth);
+            if (!Number.isFinite(year) || year <= 0) return false;
+            if (!Number.isFinite(month) || month <= 0) {
+                return year >= now.getFullYear();
+            }
+            return year * 100 + month >= currentMonth;
+        })
+        .slice()
+        .sort((a, b) => {
+            const yearA = Number(a.spec.plannedYear) || Number.MAX_SAFE_INTEGER;
+            const yearB = Number(b.spec.plannedYear) || Number.MAX_SAFE_INTEGER;
+            if (yearA !== yearB) return yearA - yearB;
+            const monthA = Number(a.spec.plannedMonth) || 13;
+            const monthB = Number(b.spec.plannedMonth) || 13;
+            return monthA - monthB;
+        })[0] || null;
+}
+
+function wishTags(wish) {
+    return [...new Set(
+        (Array.isArray(wish?.spec?.tags) ? wish.spec.tags : [])
+            .map(tag => String(tag || '').trim())
+            .filter(Boolean)
+    )];
+}
+
+function nextWishDetail(wish) {
+    const description = String(wish?.spec?.description || '').trim();
+    const address = String(wish?.spec?.address || '').trim();
+    const region = wishRegionText(wish);
+    const tags = wishTags(wish);
+    if (description) {
+        return { kind: 'description', label: '为什么想去', text: description, tags };
+    }
+    if (address && address !== region) {
+        return { kind: 'address', label: '地点备忘', text: address, tags };
+    }
+    const note = String(wish?.spec?.plannedTimeNote || '').trim();
+    if (note) {
+        return { kind: 'note', label: '出行备忘', text: note, tags };
+    }
+    if (tags.length) {
+        return { kind: 'tags', label: '此行关键词', text: '', tags };
+    }
+    return null;
+}
+
+function nextWishHtml(wish) {
+    if (!wish) return '';
+    const detail = nextWishDetail(wish);
+    const detailHtml = detail
+        ? `<div class="group-next-wish-detail">
+            <span>${escapeHtml(detail.label)}</span>
+            ${detail.text ? `<p>${escapeHtml(detail.text)}</p>` : ''}
+            ${detail.tags.length
+                ? `<div class="group-next-wish-tags" data-single-line-tags>
+                    ${detail.tags.map(tag =>
+                        `<span class="group-chip" data-single-line-tag>${escapeHtml(tag)}</span>`
+                    ).join('')}
+                    <span class="group-chip group-chip--more"
+                        data-single-line-tag-more hidden></span>
+                </div>`
+                : ''}
+        </div>`
+        : '';
+    return `<div class="group-next-wish-sticky">
+        <section class="group-next-wish group-next-wish--${detail ? 'editorial' : 'compact'}"
+            aria-labelledby="groupNextWishTitle">
+            <div class="group-next-wish-copy">
+                <span>下一站</span>
+                <h4 id="groupNextWishTitle">${escapeHtml(wish.spec.title)}</h4>
+                <p>${escapeHtml(wishRegionText(wish))}</p>
             </div>
-        </article>`;
+            ${detailHtml}
+            <div class="group-next-wish-side">
+                <div class="group-next-wish-plan">
+                    <b class="group-wish-status">${escapeHtml(wishStatusText(wish))}</b>
+                    <span>${escapeHtml(wishPlanText(wish))}</span>
+                </div>
+                <button type="button" class="group-next-wish-hit" data-wish-key="${escapeHtml(wish.metadata.name)}"
+                    aria-label="查看下一站：${escapeHtml(wish.spec.title)}">
+                    查看地点 <i aria-hidden="true">→</i>
+                </button>
+            </div>
+        </section>
+    </div>`;
+}
+
+function layoutSingleLineTags(tagsRoot) {
+    const tags = [...tagsRoot.querySelectorAll('[data-single-line-tag]')];
+    const more = tagsRoot.querySelector('[data-single-line-tag-more]');
+    if (!tags.length || !more || tagsRoot.clientWidth <= 0) return;
+
+    tags.forEach(tag => { tag.hidden = false; });
+    more.hidden = true;
+    const gap = Number.parseFloat(getComputedStyle(tagsRoot).columnGap) || 0;
+    const available = tagsRoot.clientWidth;
+    const widths = tags.map(tag => tag.getBoundingClientRect().width);
+    const rowWidth = count => widths
+        .slice(0, count)
+        .reduce((sum, width, index) => sum + width + (index ? gap : 0), 0);
+
+    let visibleCount = tags.length;
+    if (rowWidth(visibleCount) > available + 1) {
+        visibleCount = 0;
+        for (let count = tags.length - 1; count >= 0; count -= 1) {
+            more.hidden = false;
+            more.textContent = `+${tags.length - count}`;
+            const needed = rowWidth(count) +
+                (count ? gap : 0) +
+                more.getBoundingClientRect().width;
+            if (needed <= available + 1) {
+                visibleCount = count;
+                break;
+            }
+        }
+    }
+
+    tags.forEach((tag, index) => {
+        tag.hidden = index >= visibleCount;
+    });
+    const hiddenCount = tags.length - visibleCount;
+    more.hidden = hiddenCount === 0;
+    if (hiddenCount) {
+        more.textContent = `+${hiddenCount}`;
+        more.setAttribute('aria-label', `还有 ${hiddenCount} 个标签`);
+        more.title = `还有 ${hiddenCount} 个标签`;
+    } else {
+        more.removeAttribute('aria-label');
+        more.removeAttribute('title');
+    }
+}
+
+function layoutSingleLineTagGroups() {
+    view?.querySelectorAll('[data-single-line-tags]').forEach(layoutSingleLineTags);
+}
+
+function syncStickyOffsets(sticky = view?.querySelector('.group-next-wish-sticky')) {
+    if (!view) return;
+    const wishHeader = view.querySelector(
+        '.group-library-section--wish .group-library-section-head'
+    );
+    const headerHeight = wishHeader
+        ? Math.ceil(wishHeader.getBoundingClientRect().height)
+        : 0;
+    if (wishHeader) {
+        view.style.setProperty('--group-wish-header-height', `${headerHeight}px`);
+    } else {
+        view.style.removeProperty('--group-wish-header-height');
+    }
+    if (!sticky) {
+        if (wishHeader) {
+            view.style.setProperty(
+                '--group-next-wish-sticky-offset',
+                `${headerHeight + 10}px`
+            );
+        } else {
+            view.style.removeProperty('--group-next-wish-sticky-offset');
+        }
+        return;
+    }
+    const offset = headerHeight +
+        Math.ceil(sticky.getBoundingClientRect().height);
+    view.style.setProperty('--group-next-wish-sticky-offset', `${offset}px`);
+}
+
+function scheduleListLayout() {
+    cancelAnimationFrame(listLayoutFrame);
+    listLayoutFrame = requestAnimationFrame(() => {
+        listLayoutFrame = 0;
+        const sticky = view?.querySelector('.group-next-wish-sticky');
+        layoutSingleLineTagGroups();
+        if (!sticky) {
+            syncStickyOffsets();
+            return;
+        }
+        syncStickyOffsets(sticky);
+    });
+}
+
+function bindListLayout() {
+    listLayoutObserver?.disconnect();
+    listLayoutObserver = null;
+    const list = view?.querySelector('.group-library-list');
+    const sticky = view?.querySelector('.group-next-wish-sticky');
+    const wishHeader = view?.querySelector(
+        '.group-library-section--wish .group-library-section-head'
+    );
+    if (!list) {
+        cancelAnimationFrame(listLayoutFrame);
+        listLayoutFrame = 0;
+        syncStickyOffsets();
+        return;
+    }
+    if ('ResizeObserver' in window) {
+        listLayoutObserver = new ResizeObserver(scheduleListLayout);
+        listLayoutObserver.observe(list);
+        if (sticky) listLayoutObserver.observe(sticky);
+        if (wishHeader) listLayoutObserver.observe(wishHeader);
+    }
+    scheduleListLayout();
+}
+
+function wishTimelineHtml(items) {
+    if (!items.length) return '';
+    const groups = WISH_STATUS_ORDER
+        .map(status => ({
+            status,
+            items: items.filter(wish =>
+                wishStatusKey(wish?.spec?.status) === status
+            )
+        }))
+        .filter(group => group.items.length);
+    return `<div class="group-wish-status-groups">
+        ${groups.map(group => `
+            <section class="group-wish-status-group" data-wish-group-status="${group.status}"
+                aria-labelledby="groupWishStatus${group.status}">
+                <header class="group-wish-status-head">
+                    <h4 id="groupWishStatus${group.status}">
+                        ${escapeHtml(wishStatusLabel(group.status))}
+                    </h4>
+                    <span>${group.items.length} 个地点</span>
+                </header>
+                <div class="group-wish-status-list">
+                    ${group.items.map(wishRowHtml).join('')}
+                </div>
+            </section>`).join('')}
+    </div>`;
+}
+
+function listMoreHtml(total, rendered) {
+    if (rendered >= total) return '';
+    return `<button id="groupListMore" class="fp-btn group-list-more" type="button">
+        显示更多，还剩 ${total - rendered} 条
+    </button>`;
 }
 
 function listItemsHtml() {
@@ -736,25 +1027,12 @@ function listItemsHtml() {
                 : '在后台创建第一段旅程、主题收藏或未来足迹。'}</p>
         </div>`;
     }
-    if (activeFilter === 'all') {
-        return `<div class="group-card-grid group-card-grid--all">
-            ${items.map(item => item.kind === 'wish'
-                ? wishCardHtml(item.data)
-                : cardHtml(item.data)).join('')}
-        </div>`;
-    }
-    if (activeFilter === 'wish') {
-        return `<div class="group-card-grid group-card-grid--wish">
-            ${wishItems.map(wishCardHtml).join('')}
-        </div>`;
-    }
-    const section = (type, title, description) => {
-        const sectionItems = items.filter(group => group.groupType === type);
-        if (!sectionItems.length) return '';
+    const groupSection = (type, title, description, allSectionItems, renderedItems = allSectionItems) => {
+        if (!allSectionItems.length) return '';
         const id = type === 'trip' ? 'groupTripSectionTitle' : 'groupCollectionSectionTitle';
         const countText = type === 'trip'
-            ? `${sectionItems.length} 段旅程`
-            : `${sectionItems.length} 个收藏`;
+            ? `${allSectionItems.length} 段旅程`
+            : `${allSectionItems.length} 个收藏`;
         return `<section class="group-library-section group-library-section--${type}" aria-labelledby="${id}">
             <header class="group-library-section-head">
                 <div>
@@ -764,13 +1042,92 @@ function listItemsHtml() {
                 <span>${countText}</span>
             </header>
             <div class="group-card-grid group-card-grid--${type}">
-                ${sectionItems.map(cardHtml).join('')}
+                ${renderedItems.map((group, index) => cardHtml(group, index)).join('')}
             </div>
         </section>`;
     };
-    return activeFilter === 'trip'
-        ? section('trip', '旅程', '按时间排好的完整路线')
-        : section('collection', '收藏', '把同一主题的地点收在一起');
+    const wishSection = (allSectionItems, description, renderedItems = allSectionItems) => {
+        if (!allSectionItems.length) return '';
+        return `<section class="group-library-section group-library-section--wish"
+            aria-labelledby="groupWishSectionTitle">
+            <header class="group-library-section-head">
+                <div>
+                    <h3 id="groupWishSectionTitle">未来足迹</h3>
+                    <p>${description}</p>
+                </div>
+                <span>${allSectionItems.length} 个地点</span>
+            </header>
+            ${nextWishHtml(nextWishOf(allSectionItems))}
+            ${wishTimelineHtml(renderedItems)}
+        </section>`;
+    };
+    if (activeFilter === 'trip') {
+        const rendered = items.slice(0, visibleListCount);
+        const content = groupSection(
+            'trip',
+            '旅程',
+            GROUP_SECTION_COPY.trip,
+            items,
+            rendered
+        );
+        return content + listMoreHtml(items.length, rendered.length);
+    }
+    if (activeFilter === 'collection') {
+        const rendered = items.slice(0, visibleListCount);
+        const content = groupSection(
+            'collection',
+            '收藏',
+            GROUP_SECTION_COPY.collection,
+            items,
+            rendered
+        );
+        return content + listMoreHtml(items.length, rendered.length);
+    }
+    if (activeFilter === 'wish') {
+        const rendered = wishItems.slice(0, visibleListCount);
+        const content = wishSection(
+            wishItems,
+            GROUP_SECTION_COPY.wish,
+            rendered
+        );
+        return content + listMoreHtml(wishItems.length, rendered.length);
+    }
+    const groupItems = items.filter(item => item.kind === 'group');
+    const wishEntries = items
+        .filter(item => item.kind === 'wish')
+        .map(item => item.data);
+    const renderedGroups = groupItems.slice(0, visibleListCount);
+    const wishSlots = Math.max(0, visibleListCount - renderedGroups.length);
+    const renderedWishes = wishEntries.slice(0, wishSlots);
+    const content = [
+        groupSection(
+            'trip',
+            '旅程',
+            GROUP_SECTION_COPY.trip,
+            groupItems.filter(item => item.data.groupType === 'trip')
+                .map(item => item.data),
+            renderedGroups.filter(item => item.data.groupType === 'trip')
+                .map(item => item.data)
+        ),
+        groupSection(
+            'collection',
+            '收藏',
+            GROUP_SECTION_COPY.collection,
+            groupItems.filter(item => item.data.groupType === 'collection')
+                .map(item => item.data),
+            renderedGroups.filter(item => item.data.groupType === 'collection')
+                .map(item => item.data)
+        ),
+        wishSection(
+            wishEntries,
+            GROUP_SECTION_COPY.wish,
+            renderedWishes
+        )
+    ].filter(Boolean).join('');
+    return content + listMoreHtml(
+        items.length,
+        renderedGroups.length + renderedWishes.length
+    );
 }
 
 function bindGroupCards() {
@@ -789,6 +1146,102 @@ function bindGroupCards() {
     });
 }
 
+function bindListMore() {
+    const button = view?.querySelector('#groupListMore');
+    if (!button || button.dataset.bound === 'true') return;
+    button.dataset.bound = 'true';
+    button.addEventListener('click', () => {
+        const list = view.querySelector('.group-library-list');
+        const scrollTop = list?.scrollTop || 0;
+        visibleListCount += LIST_PAGE_SIZE;
+        renderListItems();
+        requestAnimationFrame(() => {
+            if (list) list.scrollTop = scrollTop;
+            const focusTarget = view.querySelector('#groupListMore') ||
+                [...view.querySelectorAll('[data-group-key], [data-wish-key]')].at(-1);
+            focusTarget?.focus({ preventScroll: true });
+        });
+        announce('已显示更多旅途集');
+    });
+}
+
+function bindSectionLanding(list) {
+    if (!list || list.dataset.sectionLandingBound === 'true') return;
+    list.dataset.sectionLandingBound = 'true';
+    const landed = new WeakSet();
+    let previousScrollTop = list.scrollTop;
+    let frame = 0;
+    let landingHold = null;
+    let wheelGestureActive = false;
+    let wheelIdleTimer = 0;
+
+    const update = () => {
+        frame = 0;
+        const currentScrollTop = list.scrollTop;
+        if (landingHold) {
+            if (!landingHold.section.isConnected ||
+                currentScrollTop < landingHold.start - 0.5) {
+                landingHold = null;
+            } else if (currentScrollTop > landingHold.start + 0.5) {
+                list.scrollTop = landingHold.start;
+                previousScrollTop = landingHold.start;
+                return;
+            }
+        }
+        const listRect = list.getBoundingClientRect();
+        const scrollingDown = currentScrollTop > previousScrollTop + 0.5;
+        for (const section of list.querySelectorAll('.group-library-section')) {
+            const sectionStart = section.getBoundingClientRect().top -
+                listRect.top +
+                currentScrollTop;
+            if (currentScrollTop < sectionStart - 24) {
+                landed.delete(section);
+                continue;
+            }
+            if (
+                scrollingDown &&
+                previousScrollTop < sectionStart - 0.5 &&
+                currentScrollTop > sectionStart + 0.5 &&
+                !landed.has(section)
+            ) {
+                landingHold = {
+                    section,
+                    start: Math.max(0, Math.round(sectionStart))
+                };
+                list.scrollTop = landingHold.start;
+                landed.add(section);
+                previousScrollTop = list.scrollTop;
+                return;
+            }
+            if (scrollingDown && currentScrollTop >= sectionStart - 1) {
+                landed.add(section);
+            }
+        }
+        previousScrollTop = currentScrollTop;
+    };
+
+    list.addEventListener('wheel', () => {
+        if (!wheelGestureActive) landingHold = null;
+        wheelGestureActive = true;
+        clearTimeout(wheelIdleTimer);
+        wheelIdleTimer = window.setTimeout(() => {
+            wheelGestureActive = false;
+        }, 160);
+    }, { passive: true });
+    list.addEventListener('touchstart', () => {
+        landingHold = null;
+    }, { passive: true });
+    list.addEventListener('keydown', event => {
+        if (['ArrowDown', 'PageDown', ' ', 'Home', 'End'].includes(event.key)) {
+            landingHold = null;
+        }
+    });
+    list.addEventListener('scroll', () => {
+        if (frame) return;
+        frame = requestAnimationFrame(update);
+    }, { passive: true });
+}
+
 function filterMotionDirection(previous, next, order) {
     const previousIndex = order.indexOf(previous);
     const nextIndex = order.indexOf(next);
@@ -802,7 +1255,7 @@ function animateListItems(list, direction) {
     window.clearTimeout(list.filterSwapTimer);
     list.classList.remove('is-filter-swapping');
     list.dataset.filterDirection = direction;
-    [...list.querySelectorAll('.group-library-card')].forEach((card, index) => {
+    [...list.querySelectorAll('.group-library-card, .group-wish-row')].forEach((card, index) => {
         card.style.setProperty(
             '--group-card-delay',
             Math.min(index, 8) * 24 + 'ms'
@@ -821,9 +1274,39 @@ function renderListItems(options = {}) {
     if (!list) return;
     list.innerHTML = listItemsHtml();
     bindGroupCards();
+    bindListMore();
+    bindListLayout();
+    requestAnimationFrame(() => syncMediaFrames(list));
     if (options.animate) {
         animateListItems(list, options.direction || 'forward');
     }
+}
+
+function bindMobileListTools(list) {
+    const shell = list?.closest('.group-library-shell');
+    if (!shell) return;
+    let scrollFrame = 0;
+
+    const updateCompactState = () => {
+        scrollFrame = 0;
+        const compact = list.scrollTop > 18;
+        shell.classList.toggle('is-compact', compact);
+        if (!compact) {
+            shell.classList.remove(
+                'is-mobile-tools-open',
+                'is-mobile-search-open',
+                'is-mobile-filter-open'
+            );
+            shell.querySelectorAll('[data-mobile-tool]').forEach(button => {
+                button.setAttribute('aria-expanded', 'false');
+            });
+        }
+    };
+    list.addEventListener('scroll', () => {
+        if (scrollFrame) return;
+        scrollFrame = requestAnimationFrame(updateCompactState);
+    }, { passive: true });
+    updateCompactState();
 }
 
 function syncWishStatusButtons() {
@@ -837,75 +1320,103 @@ function syncWishStatusButtons() {
 
 function renderList(options = {}) {
     if (!view) return;
+    visibleListCount = LIST_PAGE_SIZE;
     view.classList.toggle('no-top-entry-animation', options.animateTop === false);
     const counts = filterCounts();
+    const summary = [
+        counts.trip ? `${counts.trip} 段旅程` : '',
+        counts.collection ? `${counts.collection} 个收藏` : '',
+        counts.wish ? `${counts.wish} 个未来足迹` : ''
+    ].filter(Boolean).join('，') || '等待第一段旅行记录';
     view.innerHTML = `
-        <header class="group-library-top">
-            <button id="footprintGroupsBack" class="fp-btn" type="button" aria-label="返回地图">
-                <span aria-hidden="true">←</span><span>返回地图</span>
-            </button>
-            <div class="group-library-title">
-                <p>旅行组合</p>
-                <h2>我的旅途集</h2>
-                <span>${groups.length + wishes.length} 个记录</span>
-            </div>
-        </header>
-        <div class="group-library-filterbar">
-            <nav class="group-library-filters" aria-label="筛选旅途集">
-                ${[
-                    ['all', '全部'],
-                    ['trip', '旅程'],
-                    ['collection', '收藏'],
-                    ['wish', '未来足迹']
-                ].map(([key, label]) => `
-                    <button type="button" data-group-filter="${key}"
-                        aria-pressed="${activeFilter === key}">
-                        <span>${label}</span><b>${counts[key]}</b>
+        <div class="group-library-shell">
+            <aside class="group-library-rail">
+                <header class="group-library-top">
+                    <button id="footprintGroupsBack" class="fp-btn" type="button" aria-label="返回地图">
+                        <span aria-hidden="true">←</span><span>返回地图</span>
                     </button>
-                `).join('')}
-            </nav>
-            <div class="group-library-tools">
-                ${activeFilter === 'wish' &&
-                wishes.some(wish => wish.spec.status !== 'visited') ? `
-                    <button type="button" class="group-wish-layer-toggle"
-                        aria-pressed="${wishLayerVisible}">
-                        地图显示
-                    </button>` : ''}
-                <label class="group-library-sort">
-                    <span class="sr-only">排序旅途集</span>
-                    <select aria-label="排序旅途集">
-                        <option value="ordered"${listSort === 'ordered' ? ' selected' : ''}>推荐顺序</option>
-                        <option value="recent"${listSort === 'recent' ? ' selected' : ''}>最近更新</option>
-                        <option value="title"${listSort === 'title' ? ' selected' : ''}>名称</option>
-                    </select>
-                    <svg class="group-library-sort-chevron" viewBox="0 0 12 12"
-                        aria-hidden="true">
-                        <path d="m3 4.5 3 3 3-3"></path>
-                    </svg>
-                </label>
-                <label class="group-library-search">
-                    <span class="sr-only">搜索旅途集</span>
-                    <input type="search" value="${escapeHtml(searchQuery)}"
-                        placeholder="搜索标题、成员或地点" autocomplete="off">
-                </label>
-            </div>
-        </div>
-        ${activeFilter === 'wish' ? `
-            <div class="group-wish-status-filters" role="group" aria-label="筛选未来足迹状态">
-                ${[
-                    ['all', '全部状态'],
-                    ...WISH_STATUS_ORDER.map(key => [key, wishStatusLabel(key)])
-                ].map(([key, label]) => `
-                    <button type="button" data-wish-status-filter="${key}"
-                        aria-pressed="${wishStatusFilter === key}">
-                        ${key === 'all' ? '' : `<i class="wish-status-swatch"
-                            data-status="${key}" aria-hidden="true"></i>`}
-                        <span>${label}</span>
-                    </button>
-                `).join('')}
-            </div>` : ''}
-        <div class="group-library-list"></div>`;
+                    <div class="group-library-title">
+                        <p>旅行组合</p>
+                        <h2>我的旅途集</h2>
+                        <span>${escapeHtml(summary)}</span>
+                    </div>
+                </header>
+                <div class="group-library-filterbar">
+                    <div class="group-library-filter-row">
+                        <button class="group-mobile-back" type="button" data-mobile-back
+                            aria-label="返回地图">←</button>
+                        <nav class="group-library-filters" aria-label="筛选旅途集">
+                            ${[
+                                ['all', '全部'],
+                                ['trip', '旅程'],
+                                ['collection', '收藏'],
+                                ['wish', '未来足迹']
+                            ].map(([key, label]) => `
+                                <button type="button" data-group-filter="${key}"
+                                    aria-pressed="${activeFilter === key}">
+                                    <span>${label}</span><b>${counts[key]}</b>
+                                </button>
+                            `).join('')}
+                        </nav>
+                        <div class="group-mobile-actions" aria-label="旅途集工具">
+                            <button type="button" data-mobile-tool="search"
+                                aria-expanded="false" aria-controls="groupLibraryTools">搜索</button>
+                            <button type="button" data-mobile-tool="filter"
+                                aria-expanded="false"
+                                aria-controls="groupLibraryTools${activeFilter === 'wish'
+                                    ? ' groupWishStatusFilters'
+                                    : ''}">筛选</button>
+                        </div>
+                    </div>
+                    <div class="group-library-tools" id="groupLibraryTools">
+                        ${activeFilter === 'wish' &&
+                        wishes.some(wish => wish.spec.status !== 'visited') ? `
+                            <button type="button" class="group-wish-layer-toggle"
+                                aria-pressed="${wishLayerVisible}">
+                                地图显示
+                            </button>` : ''}
+                        <label class="group-library-sort">
+                            <span class="sr-only">排序旅途集</span>
+                            <select aria-label="排序旅途集">
+                                <option value="ordered"${listSort === 'ordered' ? ' selected' : ''}>推荐顺序</option>
+                                <option value="recent"${listSort === 'recent' ? ' selected' : ''}>最近更新</option>
+                                <option value="title"${listSort === 'title' ? ' selected' : ''}>名称</option>
+                            </select>
+                            <svg class="group-library-sort-chevron" viewBox="0 0 12 12"
+                                aria-hidden="true">
+                                <path d="m3 4.5 3 3 3-3"></path>
+                            </svg>
+                        </label>
+                        <label class="group-library-search">
+                            <span class="sr-only">搜索旅途集</span>
+                            <input type="search" value="${escapeHtml(searchQuery)}"
+                                placeholder="搜索标题、成员或地点" autocomplete="off">
+                        </label>
+                    </div>
+                    ${activeFilter === 'wish' ? `
+                        <div class="group-wish-status-filters" id="groupWishStatusFilters"
+                            role="group" aria-label="筛选未来足迹状态">
+                            ${[
+                                ['all', '全部状态'],
+                                ...WISH_STATUS_ORDER.map(key => [key, wishStatusLabel(key)])
+                            ].map(([key, label]) => `
+                                <button type="button" data-wish-status-filter="${key}"
+                                    aria-pressed="${wishStatusFilter === key}">
+                                    ${key === 'all' ? '' : `<i class="wish-status-swatch"
+                                        data-status="${key}" aria-hidden="true"></i>`}
+                                    <span>${label}</span>
+                                </button>
+                            `).join('')}
+                        </div>` : ''}
+                </div>
+            </aside>
+            <main class="group-library-main">
+                <div class="group-library-list"></div>
+            </main>
+        </div>`;
     renderListItems();
+    bindMobileListTools(view.querySelector('.group-library-list'));
+    bindSectionLanding(view.querySelector('.group-library-list'));
     view.querySelector('#footprintGroupsBack')?.addEventListener('click', () => closeFootprintGroups());
     view.querySelectorAll('[data-group-filter]').forEach(button => {
         button.addEventListener('click', () => {
@@ -933,14 +1444,19 @@ function renderList(options = {}) {
     const search = view.querySelector('.group-library-search input');
     search?.addEventListener('input', () => {
         searchQuery = search.value;
+        visibleListCount = LIST_PAGE_SIZE;
         renderListItems();
         const list = view.querySelector('.group-library-list');
         if (list) list.scrollTop = 0;
-        announce(`筛选结果 ${filteredGroups().length} 条`);
+        const resultCount = activeFilter === 'wish'
+            ? filteredWishes().length
+            : (activeFilter === 'all' ? allListEntries().length : filteredGroups().length);
+        announce(`筛选结果 ${resultCount} 条`);
     });
     const sort = view.querySelector('.group-library-sort select');
     sort?.addEventListener('change', () => {
         listSort = sort.value;
+        visibleListCount = LIST_PAGE_SIZE;
         renderListItems();
         const list = view.querySelector('.group-library-list');
         if (list) list.scrollTop = 0;
@@ -967,6 +1483,7 @@ function renderList(options = {}) {
             );
             wishStatusFilter = nextStatus;
             syncWishStatusButtons();
+            visibleListCount = LIST_PAGE_SIZE;
             renderListItems({ animate: true, direction });
             announce(`未来足迹已切换到${button.textContent.trim() || '全部状态'}，共 ${filteredWishes().length} 条`);
         });
@@ -991,26 +1508,121 @@ function renderList(options = {}) {
 
 function memberCardHtml(member, index, segment) {
     const image = memberThumbnail(member);
+    const distanceLabel = index ? '从上一站' : '路线';
+    const distanceValue = index
+        ? groupDistanceText(segment)
+        : '旅程起点';
+    const distanceState = !index || segment?.km != null ? 'ready' : 'missing';
     return `
         <li class="group-member-row">
             <button type="button" class="group-member-main" data-member-key="${escapeHtml(member.key)}"
                 aria-label="查看第 ${index + 1} 站：${escapeHtml(member.name)}">
-                <span class="group-member-photo">
+                <span class="group-member-photo group-media-frame${image ? '' : ' is-media-empty'}">
                     <span class="group-member-index" aria-hidden="true">${index + 1}</span>
+                    <span class="group-media-fallback" aria-hidden="true">${escapeHtml((member.city || member.name).slice(0, 1))}</span>
                     ${image
-                        ? `<img src="${escapeHtml(image)}" alt="" loading="lazy">`
-                        : `<span aria-hidden="true">${escapeHtml((member.city || member.name).slice(0, 1))}</span>`}
+                        ? `<img class="group-media-image" src="${escapeHtml(image)}" alt=""
+                            ${imageLoadingAttrs(false)}>`
+                        : ''}
                 </span>
                 <span class="group-member-copy">
                     <strong>${escapeHtml(member.name)}</strong>
                     <span>${escapeHtml([member.city, member.province].filter(Boolean).join(' / ') || '未解析地区')}</span>
-                    <time datetime="${escapeHtml(member.createTime)}">${escapeHtml(formatDate(member.createTime))}</time>
+                    ${member.address
+                        ? `<span class="group-member-address" title="${escapeHtml(member.address)}">${escapeHtml(member.address)}</span>`
+                        : ''}
+                </span>
+                <time class="group-member-date" datetime="${escapeHtml(member.createTime)}">
+                    <small>访问日期</small>
+                    <b>${escapeHtml(formatDate(member.createTime, true))}</b>
+                </time>
+                <span class="group-member-meta">
+                    <span class="group-member-distance is-${distanceState}">
+                        <small>${distanceLabel}</small>
+                        <b>${escapeHtml(distanceValue)}</b>
+                    </span>
+                    <span class="group-member-open" aria-hidden="true">
+                        查看足迹 <i>→</i>
+                    </span>
                 </span>
             </button>
-            ${segment ? `<span class="group-member-distance is-${segment.km == null ? 'missing' : 'ready'}">
-                ${escapeHtml(groupDistanceText(segment))}
-            </span>` : ''}
         </li>`;
+}
+
+function memberDayParts(value) {
+    const raw = String(value || '');
+    const matched = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const date = matched
+        ? new Date(Number(matched[1]), Number(matched[2]) - 1, Number(matched[3]))
+        : new Date(value);
+    if (!Number.isFinite(date.getTime())) {
+        return {
+            key: 'unknown',
+            dateText: '日期未记录',
+            weekday: '',
+            datetime: ''
+        };
+    }
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return {
+        key: `${date.getFullYear()}-${month}-${day}`,
+        dateText: `${month}.${day}`,
+        weekday: new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date),
+        datetime: `${date.getFullYear()}-${month}-${day}`
+    };
+}
+
+function tripDayGroupsHtml(group, start, end) {
+    const days = [];
+    const byDay = new Map();
+    group.members.slice(start, end).forEach((member, offset) => {
+        const index = start + offset;
+        const parts = memberDayParts(member.createTime);
+        if (!byDay.has(parts.key)) {
+            const bucket = { parts, members: [] };
+            byDay.set(parts.key, bucket);
+            days.push(bucket);
+        }
+        byDay.get(parts.key).members.push({ member, index });
+    });
+    return days.map((day, dayIndex) => {
+        const distanceKm = day.members.reduce((sum, item) =>
+            sum + (item.index > 0 ? (group.segments[item.index - 1]?.km || 0) : 0), 0
+        );
+        const firstTime = formatDate(day.members[0]?.member.createTime, true).slice(-5);
+        const lastTime = formatDate(day.members[day.members.length - 1]?.member.createTime, true).slice(-5);
+        const timeText = firstTime === lastTime ? firstTime : `${firstTime} 至 ${lastTime}`;
+        const id = `groupTripDay${dayIndex}`;
+        return `
+            <li class="group-trip-day" aria-labelledby="${id}">
+                <header class="group-trip-day-head" id="${id}">
+                    <div class="group-trip-day-date">
+                        <time datetime="${escapeHtml(day.parts.datetime)}">
+                            <b>${escapeHtml(day.parts.dateText)}</b>
+                            <small>${escapeHtml(day.parts.weekday)}</small>
+                        </time>
+                        <span>第 ${dayIndex + 1} 天</span>
+                    </div>
+                    <div class="group-trip-day-summary">
+                        <span>${day.members.length} 站</span>
+                        <span>${escapeHtml(timeText)}</span>
+                        ${distanceKm > 0
+                            ? `<span>移动 ${Math.round(distanceKm).toLocaleString('zh-CN')} 公里</span>`
+                            : ''}
+                    </div>
+                </header>
+                <ol class="group-trip-day-list${day.members.length === 1 ? ' is-single' : ''}">
+                    ${day.members.map(({ member, index }) =>
+                        memberCardHtml(
+                            member,
+                            index,
+                            index ? group.segments[index - 1] : null
+                        )
+                    ).join('')}
+                </ol>
+            </li>`;
+    }).join('');
 }
 
 function collectionMemberHtml(member, index) {
@@ -1018,10 +1630,12 @@ function collectionMemberHtml(member, index) {
     return `
         <button type="button" class="group-collection-item" data-member-key="${escapeHtml(member.key)}"
             aria-label="查看第 ${index + 1} 个收藏：${escapeHtml(member.name)}">
-            <span class="group-collection-photo">
+            <span class="group-collection-photo group-media-frame${image ? '' : ' is-media-empty'}">
+                <span class="group-media-fallback" aria-hidden="true">${escapeHtml((member.city || member.name).slice(0, 1))}</span>
                 ${image
-                    ? `<img src="${escapeHtml(image)}" alt="" loading="lazy">`
-                    : `<span aria-hidden="true">${escapeHtml((member.city || member.name).slice(0, 1))}</span>`}
+                    ? `<img class="group-media-image" src="${escapeHtml(image)}" alt=""
+                        ${imageLoadingAttrs(false)}>`
+                    : ''}
             </span>
             <span class="group-collection-item-copy">
                 <b>${escapeHtml(member.name)}</b>
@@ -1032,13 +1646,47 @@ function collectionMemberHtml(member, index) {
         </button>`;
 }
 
+function collectionMemberListHtml(group, end) {
+    const groups = groupCollectionMembers(
+        group.members.slice(0, end),
+        group.collectionGroupMode
+    );
+    if (group.collectionGroupMode === 'none') {
+        return `<div class="group-collection-grid count-${groups[0].entries.length}">
+            ${groups[0].entries.map(({ member, index }) =>
+                collectionMemberHtml(member, index)
+            ).join('')}
+        </div>`;
+    }
+    return `<div class="group-collection-chapters">
+        ${groups.map((section, sectionIndex) => `
+            <section class="group-collection-chapter"
+                aria-labelledby="groupCollectionChapter${sectionIndex}">
+                <header class="group-collection-chapter-head">
+                    <div>
+                        <h3 id="groupCollectionChapter${sectionIndex}">
+                            ${escapeHtml(section.label)}
+                        </h3>
+                        ${section.description
+                            ? `<p>${escapeHtml(section.description)}</p>`
+                            : ''}
+                    </div>
+                    <span>${section.entries.length} 个地点</span>
+                </header>
+                <div class="group-collection-grid count-${section.entries.length}">
+                    ${section.entries.map(({ member, index }) =>
+                        collectionMemberHtml(member, index)
+                    ).join('')}
+                </div>
+            </section>`).join('')}
+    </div>`;
+}
+
 function memberBatchHtml(group, start, end) {
-    return group.members.slice(start, end).map((member, offset) => {
-        const index = start + offset;
-        return group.groupType === 'trip'
-            ? memberCardHtml(member, index, index ? group.segments[index - 1] : null)
-            : collectionMemberHtml(member, index);
-    }).join('');
+    if (group.groupType === 'trip') {
+        return tripDayGroupsHtml(group, start, end);
+    }
+    return collectionMemberListHtml(group, end);
 }
 
 function memberMoreHtml(group) {
@@ -1225,16 +1873,22 @@ function tripDetailHeroHtml(group) {
     const routeMembers = group.members.slice(0, 7);
     const routePreview = routeMembers.map((member, index) => `
         <li class="${index === 0 ? 'is-start' : ''}${index === routeMembers.length - 1 ? ' is-end' : ''}">
-            <i aria-hidden="true"></i>
-            <span>${escapeHtml(member.name)}</span>
+            <button type="button" data-route-member-key="${escapeHtml(member.key)}"
+                aria-label="跳到第 ${index + 1} 站：${escapeHtml(member.name)}">
+                <i aria-hidden="true"></i>
+                <span>${escapeHtml(member.name)}</span>
+            </button>
         </li>`).join('');
     return `
         <section class="group-detail-panel group-detail-panel--trip" aria-labelledby="groupDetailTitle">
             <div class="group-trip-detail-visual">
-                <div class="group-detail-cover group-trip-detail-cover">
+                <div class="group-detail-cover group-trip-detail-cover group-media-frame${group.cover ? '' : ' is-media-empty'}">
+                    <span class="group-media-fallback" aria-hidden="true">${escapeHtml(groupInitial(group, group.members[0]))}</span>
                     ${group.cover
-                        ? `<img src="${escapeHtml(group.cover)}" alt="" loading="lazy" style="--group-cover-focus: ${escapeHtml(group.coverFocus)}">`
-                        : `<span aria-hidden="true">${escapeHtml(groupInitial(group, group.members[0]))}</span>`}
+                        ? `<img class="group-media-image" src="${escapeHtml(group.cover)}" alt=""
+                            ${imageLoadingAttrs(true)}
+                            style="--group-cover-focus: ${escapeHtml(group.coverFocus)}">`
+                        : ''}
                 </div>
             </div>
             <div class="group-detail-heading group-trip-detail-copy">
@@ -1261,11 +1915,13 @@ function collectionDetailHeroHtml(group) {
     const urls = groupMemberPreviewImageUrls(group, 4).map(url => deps.cityCardImageUrl(url));
     const tiles = urls.length
         ? urls.map((url, index) => `
-            <span class="group-collection-detail-tile${index === 0 ? ' is-hero' : ''}">
-                <img src="${escapeHtml(url)}" alt="" loading="lazy">
+            <span class="group-collection-detail-tile group-media-frame${index === 0 ? ' is-hero' : ''}">
+                <span class="group-media-fallback" aria-hidden="true">${escapeHtml(groupInitial(group, group.members[index] || group.members[0]))}</span>
+                <img class="group-media-image" src="${escapeHtml(url)}" alt=""
+                    ${imageLoadingAttrs(index < 2)}>
             </span>`).join('')
-        : `<span class="group-collection-detail-tile is-hero">
-            <span aria-hidden="true">${escapeHtml(groupInitial(group, group.members[0]))}</span>
+        : `<span class="group-collection-detail-tile is-hero group-media-frame is-media-empty">
+            <span class="group-media-fallback" aria-hidden="true">${escapeHtml(groupInitial(group, group.members[0]))}</span>
         </span>`;
     const target = Math.max(group.targetCount || group.members.length, group.members.length, 1);
     const progress = Math.min(100, Math.round(group.members.length / target * 100));
@@ -1306,7 +1962,7 @@ function renderDetail() {
     const body = group.members.length
         ? `<${isTrip ? 'ol' : 'div'}
                 id="groupMemberList"
-                class="${isTrip ? 'group-trip-list' : 'group-collection-grid'}">
+                class="${isTrip ? 'group-trip-list' : 'group-collection-list'}">
                 ${memberBatchHtml(group, 0, visibleMemberCount)}
             </${isTrip ? 'ol' : 'div'}>
             ${memberMoreHtml(group)}`
@@ -1385,7 +2041,8 @@ function renderDetail() {
         visibleMemberCount = Math.min(activeGroup.members.length, start + MEMBER_PAGE_SIZE);
         const memberList = view.querySelector('#groupMemberList');
         if (memberList) {
-            memberList.insertAdjacentHTML('beforeend', memberBatchHtml(activeGroup, start, visibleMemberCount));
+            memberList.innerHTML = memberBatchHtml(activeGroup, 0, visibleMemberCount);
+            syncMediaFrames(memberList);
         }
         const more = view.querySelector('#groupLoadMore');
         if (more) {
@@ -1396,12 +2053,39 @@ function renderDetail() {
         announce(`已显示 ${visibleMemberCount} / ${activeGroup.members.length} 个成员`);
         if (moveFocus) {
             requestAnimationFrame(() => {
-                const buttons = memberList?.querySelectorAll('[data-member-key]');
-                buttons?.[start]?.focus({ preventScroll: true });
+                const focusKey = activeGroup.members[start]?.key;
+                memberList?.querySelector(
+                    `[data-member-key="${CSS.escape(focusKey || '')}"]`
+                )?.focus({ preventScroll: true });
             });
         }
     };
     view.querySelector('#groupLoadMore')?.addEventListener('click', () => loadMore(true));
+    view.querySelectorAll('[data-route-member-key]').forEach(button => {
+        button.addEventListener('click', () => {
+            if (!activeGroup) return;
+            const key = button.dataset.routeMemberKey;
+            const index = activeGroup.members.findIndex(member => member.key === key);
+            if (index < 0) return;
+            while (visibleMemberCount <= index && visibleMemberCount < activeGroup.members.length) {
+                loadMore(false);
+            }
+            const target = view.querySelector(
+                `[data-member-key="${CSS.escape(key)}"]`
+            )?.closest('.group-member-row');
+            if (target) {
+                target.scrollIntoView({
+                    block: 'center',
+                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                        ? 'auto'
+                        : 'smooth'
+                });
+                target.querySelector('.group-member-main')?.focus({ preventScroll: true });
+            }
+            if (activeFromMap) deps.focusGroupMember?.(activeGroup, index);
+            announce(`已定位到第 ${index + 1} 站，${activeGroup.members[index].name}`);
+        });
+    });
     const detail = view.querySelector('.group-detail');
     const updateCompactTitle = () => {
         const compact = view.querySelector('#groupDetailCompactTitle');
@@ -1413,6 +2097,7 @@ function renderDetail() {
         if (detail.scrollHeight - detail.scrollTop - detail.clientHeight < 220) loadMore(false);
     });
     requestAnimationFrame(() => {
+        syncMediaFrames(view);
         if (detail) {
             detail.scrollTop = detailScrollTop;
             updateCompactTitle();
@@ -1917,7 +2602,21 @@ export function setupFootprintGroups(d) {
         else exitGroupMap();
     });
     if (view) {
+        view.addEventListener('load', event => {
+            if (event.target instanceof HTMLImageElement &&
+                event.target.classList.contains('group-media-image')) {
+                syncMediaFrame(event.target);
+            }
+        }, true);
+        view.addEventListener('error', event => {
+            if (event.target instanceof HTMLImageElement &&
+                event.target.classList.contains('group-media-image')) {
+                syncMediaFrame(event.target);
+            }
+        }, true);
         view.addEventListener('pointerdown', event => {
+            // 详情页的左右留白不属于返回操作，避免误触退出当前记录。
+            if (activeGroup || activeWish) return;
             if (event.button !== 0 || event.target !== view) return;
             backgroundPointerStart = {
                 pointerId: event.pointerId,
@@ -1928,6 +2627,7 @@ export function setupFootprintGroups(d) {
         view.addEventListener('pointerup', event => {
             const start = backgroundPointerStart;
             backgroundPointerStart = null;
+            if (activeGroup || activeWish) return;
             if (!start || start.pointerId !== event.pointerId || event.target !== view) return;
             const moved = Math.hypot(event.clientX - start.x, event.clientY - start.y);
             if (moved > BACKGROUND_CLICK_SLOP || hasTextSelection()) return;
@@ -1937,6 +2637,39 @@ export function setupFootprintGroups(d) {
             backgroundPointerStart = null;
         });
         view.addEventListener('click', event => {
+            if (event.target.closest?.('[data-mobile-back]')) {
+                closeFootprintGroups();
+                return;
+            }
+            const mobileTool = event.target.closest?.('[data-mobile-tool]');
+            if (mobileTool) {
+                const shell = mobileTool.closest('.group-library-shell');
+                const mode = mobileTool.dataset.mobileTool;
+                const searchOpen = mode === 'search' &&
+                    !shell?.classList.contains('is-mobile-search-open');
+                const filterOpen = mode === 'filter' &&
+                    !shell?.classList.contains('is-mobile-filter-open');
+                shell?.classList.toggle('is-mobile-search-open', searchOpen);
+                shell?.classList.toggle('is-mobile-filter-open', filterOpen);
+                shell?.classList.toggle('is-mobile-tools-open', searchOpen || filterOpen);
+                shell?.querySelectorAll('[data-mobile-tool]').forEach(button => {
+                    const buttonMode = button.dataset.mobileTool;
+                    button.setAttribute(
+                        'aria-expanded',
+                        String(
+                            (buttonMode === 'search' && searchOpen) ||
+                            (buttonMode === 'filter' && filterOpen)
+                        )
+                    );
+                });
+                if (searchOpen) {
+                    requestAnimationFrame(() => {
+                        shell?.querySelector('.group-library-search input')
+                            ?.focus({ preventScroll: true });
+                    });
+                }
+                return;
+            }
             const memberButton = event.target.closest?.('[data-member-key]');
             if (!memberButton || !activeGroup) return;
             const index = activeGroup.members.findIndex(

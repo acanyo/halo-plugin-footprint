@@ -21,4 +21,7 @@
 @import "./ticket-creative.css";
 @import "./ticket-replay.css";
 @import "./replay-cinema.css";
-@import "./footprint-groups.css";
+@import "./footprint-groups-shell.css";
+@import "./footprint-groups-list.css";
+@import "./footprint-groups-detail.css";
+@import "./footprint-groups-map.css";

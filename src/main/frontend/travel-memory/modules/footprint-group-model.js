@@ -8,6 +8,15 @@
 import { haversineKm } from './footprints-insight.js';
 
 export const MAX_GROUP_MEMBERS = 500;
+const COLLECTION_GROUP_MODES = new Set([
+    'none',
+    'province',
+    'city',
+    'provinceCity',
+    'footprintType',
+    'year',
+    'month'
+]);
 const GROUP_PINNED_ANNOTATION = 'footprint.lik.cc/pinned';
 const GROUP_SORT_ORDER_ANNOTATION = 'footprint.lik.cc/sort-order';
 const GROUP_UPDATED_AT_ANNOTATION = 'footprint.lik.cc/updated-at';
@@ -21,6 +30,76 @@ const WISH_STATUS_PRIORITY = {
 
 export function wishStatusRank(status) {
     return WISH_STATUS_PRIORITY[status] ?? WISH_STATUS_PRIORITY.wish;
+}
+
+export function normalizeCollectionGroupMode(value) {
+    const mode = String(value || '').trim();
+    return COLLECTION_GROUP_MODES.has(mode) ? mode : 'none';
+}
+
+function groupDateParts(value) {
+    const raw = String(value || '');
+    const matched = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (matched) {
+        return { year: Number(matched[1]), month: Number(matched[2]) };
+    }
+    const date = new Date(value);
+    return Number.isFinite(date.getTime())
+        ? { year: date.getFullYear(), month: date.getMonth() + 1 }
+        : null;
+}
+
+export function groupCollectionMembers(members, modeValue) {
+    const mode = normalizeCollectionGroupMode(modeValue);
+    const entries = members.map((member, index) => ({ member, index }));
+    if (mode === 'none') {
+        return [{ key: 'all', label: '', description: '', entries }];
+    }
+    const groups = [];
+    const byKey = new Map();
+    entries.forEach(entry => {
+        const member = entry.member;
+        let key;
+        let label;
+        let description = '';
+        if (mode === 'province') {
+            key = member.provinceAdcode || member.province || '__unknown__';
+            label = member.province || '未填写省份';
+        } else if (mode === 'city') {
+            key = member.cityAdcode || member.city || '__unknown__';
+            label = member.city || '未填写城市';
+            description = member.province || '';
+        } else if (mode === 'provinceCity') {
+            key = [
+                member.provinceAdcode || member.province || '__unknown__',
+                member.cityAdcode || member.city || '__unknown__'
+            ].join(':');
+            label = member.city || '未填写城市';
+            description = member.province || '未填写省份';
+        } else if (mode === 'footprintType') {
+            key = member.footprintType || '__unknown__';
+            label = member.footprintType || '未分类';
+        } else {
+            const parts = groupDateParts(member.createTime);
+            key = parts
+                ? mode === 'year'
+                    ? String(parts.year)
+                    : `${parts.year}-${parts.month}`
+                : '__unknown__';
+            label = parts
+                ? mode === 'year'
+                    ? `${parts.year} 年`
+                    : `${parts.year} 年 ${String(parts.month).padStart(2, '0')} 月`
+                : '时间未知';
+        }
+        if (!byKey.has(key)) {
+            const group = { key: String(key), label, description, entries: [] };
+            byKey.set(key, group);
+            groups.push(group);
+        }
+        byKey.get(key).entries.push(entry);
+    });
+    return groups;
 }
 
 export function uniqueGroupMemberNames(names) {
@@ -138,6 +217,9 @@ export function resolveFootprintGroup(group, footprintMap, options = {}) {
     const memberOrderMode = groupType === 'collection' && group.spec.memberOrderMode === 'manual'
         ? 'manual'
         : 'time';
+    const collectionGroupMode = groupType === 'collection'
+        ? normalizeCollectionGroupMode(group.spec.collectionGroupMode)
+        : 'none';
     const members = memberOrderMode === 'manual' ? resolved : sortGroupMembers(resolved);
     const range = groupRange(members);
     const segments = groupType === 'trip' ? groupTripSegments(members) : [];
@@ -147,6 +229,7 @@ export function resolveFootprintGroup(group, footprintMap, options = {}) {
         metadata: group.metadata,
         groupType,
         memberOrderMode,
+        collectionGroupMode,
         title: String(group.spec.title || '').trim() || '未命名',
         description: String(group.spec.description || '').trim(),
         visibility: group.spec.visibility === 'private' ? 'private' : 'public',

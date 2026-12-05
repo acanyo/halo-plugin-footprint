@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     groupDistanceText,
+    groupCollectionMembers,
     groupRange,
     groupTripDistance,
     resolveFootprintGroup,
     resolveFootprintGroups,
+    normalizeCollectionGroupMode,
     sortGroupMembers,
     uniqueGroupMemberNames,
     wishStatusRank
@@ -147,6 +149,7 @@ test('收藏可保留手动顺序，并支持指定封面成员', () => {
         { imageUrlOf: member => '/' + member.key + '.jpg' }
     );
     assert.deepEqual(resolved.members.map(item => item.key), ['sh', 'bj']);
+    assert.equal(resolved.collectionGroupMode, 'none');
     assert.equal(resolved.range.days, 2);
     assert.equal(resolved.cover, '/sh.jpg');
 });
@@ -196,4 +199,65 @@ test('列表按最近访问时间倒序，空收藏回退创建时间', () => {
         { imageUrlOf: () => '' }
     );
     assert.deepEqual(list.map(item => item.key), ['newer', 'older']);
+});
+
+test('收藏按省份、城市、类型和年月分组，未知值回退为不分组', () => {
+    const anhui = bj({
+        key: 'huangshan',
+        name: '黄山',
+        province: '安徽',
+        provinceAdcode: '340000',
+        city: '黄山',
+        cityAdcode: '341000',
+        footprintType: '旅游',
+        createTime: '2025-04-05T08:00:00Z'
+    });
+    const shandong = bj({
+        key: 'taishan',
+        name: '泰山',
+        province: '山东',
+        provinceAdcode: '370000',
+        city: '泰安',
+        cityAdcode: '370900',
+        footprintType: '徒步',
+        createTime: '2024-10-03T08:00:00Z'
+    });
+    assert.deepEqual(
+        groupCollectionMembers([anhui, shandong], 'province').map(group => group.label),
+        ['安徽', '山东']
+    );
+    assert.deepEqual(
+        groupCollectionMembers([anhui, shandong], 'city').map(group => group.label),
+        ['黄山', '泰安']
+    );
+    assert.deepEqual(
+        groupCollectionMembers([anhui, shandong], 'provinceCity')
+            .map(group => `${group.description} / ${group.label}`),
+        ['安徽 / 黄山', '山东 / 泰安']
+    );
+    assert.deepEqual(
+        groupCollectionMembers([anhui, shandong], 'footprintType').map(group => group.label),
+        ['旅游', '徒步']
+    );
+    assert.deepEqual(
+        groupCollectionMembers([anhui, shandong], 'month').map(group => group.label),
+        ['2025 年 04 月', '2024 年 10 月']
+    );
+    assert.deepEqual(
+        groupCollectionMembers([anhui, shandong], 'year').map(group => group.label),
+        ['2025 年', '2024 年']
+    );
+    assert.equal(normalizeCollectionGroupMode('unsupported'), 'none');
+    assert.deepEqual(
+        groupCollectionMembers([anhui, shandong], 'unsupported')[0].entries.map(item => item.index),
+        [0, 1]
+    );
+});
+
+test('按访问年份分组时，同一年不同月份合并在同一章节', () => {
+    const spring = bj({ key: 'spring', createTime: '2024-04-01T08:00:00Z' });
+    const autumn = bj({ key: 'autumn', createTime: '2024-10-01T08:00:00Z' });
+    const yearGroups = groupCollectionMembers([spring, autumn], 'year');
+    assert.deepEqual(yearGroups.map(group => group.label), ['2024 年']);
+    assert.equal(yearGroups[0].entries.length, 2);
 });

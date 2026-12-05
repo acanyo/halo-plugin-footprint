@@ -1,0 +1,266 @@
+/* 旅途集地图信息坞：路线浏览、未来足迹图层与成员切换。 */
+
+.group-map-dock {
+    position: fixed;
+    left: 50%;
+    bottom: max(18px, calc(env(safe-area-inset-bottom) + 14px));
+    z-index: 10005;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    width: min(860px, calc(100vw - 40px));
+    padding: 14px 16px;
+    gap: 14px 20px;
+    box-sizing: border-box;
+    border: 1px solid var(--fp-rule-strong);
+    border-radius: var(--fp-radius-panel);
+    background: var(--fp-paper-raised);
+    box-shadow: var(--fp-shadow);
+    transform: translateX(-50%);
+    animation: groupMapDockIn var(--fp-dur) var(--fp-ease) both;
+}
+
+.group-map-dock[hidden] {
+    display: none;
+}
+
+body.footprint-view-switch-pending #footprintGroupMapDock {
+    opacity: 0;
+    visibility: hidden;
+    animation: none;
+}
+
+body.footprint-view-switch-pending #map-controls,
+body.ticket-gallery-open #footprintGroupMapDock,
+body.city-view-open #footprintGroupMapDock {
+    display: none;
+}
+
+@keyframes groupMapDockIn {
+    from {
+        opacity: 0;
+        transform: translateX(-50%) translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(-50%);
+    }
+}
+
+.group-map-summary {
+    display: grid;
+    min-width: 0;
+    gap: 7px;
+}
+
+.group-map-heading {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 9px;
+}
+
+.group-map-type {
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--fp-accent);
+    color: var(--fp-accent-ink);
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.group-map-heading strong {
+    overflow: hidden;
+    color: var(--fp-ink);
+    font-family: var(--fp-font-title);
+    font-size: var(--fp-size-xl);
+    font-weight: 400;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.group-map-progress-row {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+    gap: 10px;
+}
+
+.group-map-progress-row b {
+    overflow: hidden;
+    color: var(--fp-ink);
+    font-size: var(--fp-size-sm);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.group-map-progress-row span {
+    flex: none;
+    color: var(--fp-ink-soft);
+    font-size: var(--fp-size-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.group-map-meter {
+    height: 3px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--fp-rule);
+}
+
+.group-map-meter i {
+    display: block;
+    width: var(--group-map-progress, 0%);
+    height: 100%;
+    border-radius: inherit;
+    background: var(--fp-accent);
+    transition: width var(--fp-dur) var(--fp-ease);
+}
+
+.group-map-meta {
+    overflow: hidden;
+    color: var(--fp-ink-soft);
+    font-size: var(--fp-size-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.group-map-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.group-map-wish-filters {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.group-map-wish-filters::-webkit-scrollbar {
+    display: none;
+}
+
+.group-map-wish-filters[hidden] {
+    display: none;
+}
+
+.group-map-dock.is-wish-layer .group-map-progress-row > b,
+.group-map-dock.is-wish-layer .group-map-progress-row > span {
+    display: none;
+}
+
+.group-map-wish-filters button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 28px;
+    padding: 0 8px;
+    flex: none;
+    gap: 5px;
+    border: 1px solid var(--fp-rule);
+    border-radius: 999px;
+    background: var(--fp-glass);
+    color: var(--fp-ink-soft);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.group-map-wish-filters button b {
+    color: var(--fp-ink-faint);
+    font-size: 10px;
+    font-weight: 500;
+}
+
+.group-map-wish-filters button[aria-pressed="true"] {
+    border-color: var(--fp-accent);
+    background: var(--fp-accent-soft);
+    color: var(--fp-accent);
+}
+
+.group-map-actions button {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: var(--fp-size-xs);
+}
+
+.group-map-actions button[hidden] {
+    display: none;
+}
+
+.group-map-actions button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+body.footprint-group-map-mode #topNav {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+body.footprint-group-map-mode #map-controls,
+body.footprint-group-map-mode #map-stats {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity var(--fp-dur) var(--fp-ease), visibility var(--fp-dur);
+}
+
+#footprintGroupsBtn[aria-pressed="true"] {
+    color: var(--fp-accent);
+    background: var(--fp-accent-soft);
+}
+
+@media (max-width: 760px) {
+    .group-map-dock {
+        left: 12px;
+        right: 12px;
+        bottom: max(12px, calc(env(safe-area-inset-bottom) + 10px));
+        width: auto;
+        grid-template-columns: minmax(0, 1fr);
+        align-items: stretch;
+        padding: 12px;
+        gap: 10px;
+        transform: none;
+    }
+
+    @keyframes groupMapDockIn {
+        from {
+            opacity: 0;
+            transform: translateY(10px);
+        }
+        to {
+            opacity: 1;
+            transform: none;
+        }
+    }
+
+    .group-map-actions {
+        justify-content: stretch;
+    }
+
+    .group-map-actions button {
+        flex: 1;
+        justify-content: center;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .group-map-dock {
+        animation: none;
+    }
+
+    .group-map-meter i {
+        transition: none;
+    }
+}

@@ -82,6 +82,12 @@ public class FootprintGroup extends AbstractExtension {
         @Schema(description = "成员排序：time 按访问时间 / manual 手动顺序")
         private String memberOrderMode;
 
+        @Pattern(regexp = "none|province|city|provinceCity|footprintType|year|month")
+        @Schema(description = "收藏分组方式：none 不分组 / province 按省份 / city 按城市 / "
+            + "provinceCity 按省份和城市 / footprintType 按足迹类型 / year 按访问年份 / "
+            + "month 按访问年月")
+        private String collectionGroupMode;
+
         @PositiveOrZero
         @Schema(description = "旅途集手动排序值，数值越小越靠前")
         private Integer sortOrder;

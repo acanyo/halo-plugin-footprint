@@ -12,6 +12,8 @@ import { footprintApiClient } from "@/api";
 import {
   GROUP_PINNED_ANNOTATION,
   GROUP_SORT_ORDER_ANNOTATION,
+  collectionGroupModeLabel,
+  normalizeCollectionGroupMode,
   isGroupPinned,
   sortGroupSummaries,
   summarizeGroup,
@@ -571,6 +573,15 @@ defineExpose({
                 <span>{{ formatRange(summary) }}</span>
                 <span>{{ progressText(summary) }}</span>
                 <span>{{ summary.cityCount }} 座城市</span>
+                <span
+                  v-if="
+                    summary.group.spec.groupType === 'collection' &&
+                    normalizeCollectionGroupMode(summary.group.spec.collectionGroupMode) !==
+                      'none'
+                  "
+                >
+                  {{ collectionGroupModeLabel(summary.group.spec.collectionGroupMode) }}
+                </span>
               </div>
               <p v-if="summary.missingCount" class="fp-group-missing" role="status">
                 有 {{ summary.missingCount }} 个成员足迹已失效，请编辑后移除。

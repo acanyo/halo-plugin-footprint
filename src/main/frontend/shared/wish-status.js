@@ -8,9 +8,9 @@
 export const DEFAULT_WISH_STATUS = 'wish';
 
 export const WISH_STATUS_ORDER = Object.freeze([
-    'wish',
-    'planning',
     'booked',
+    'planning',
+    'wish',
     'visited'
 ]);
 

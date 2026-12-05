@@ -3,7 +3,9 @@ import type { Footprint, FootprintGroup } from "@/api/models";
 import {
   GROUP_PINNED_ANNOTATION,
   GROUP_SORT_ORDER_ANNOTATION,
+  collectionGroupModeLabel,
   groupRange,
+  normalizeCollectionGroupMode,
   sortFootprintsForGroup,
   sortFootprintsByVisitTime,
   sortGroupSummaries,
@@ -122,5 +124,22 @@ describe("footprint groups", () => {
       summarizeGroup(normal, new Map()),
       summarizeGroup(pinned, new Map()),
     ])[0].group).toBe(pinned);
+  });
+
+  it("收藏分组方式支持七种方案并回退未知值", () => {
+    expect(normalizeCollectionGroupMode("provinceCity")).toBe("provinceCity");
+    expect(normalizeCollectionGroupMode("unknown")).toBe("none");
+    expect(normalizeCollectionGroupMode(undefined)).toBe("none");
+    expect(collectionGroupModeLabel("footprintType")).toBe("按足迹类型");
+    expect(
+      validateFootprintGroup(
+        group({
+          groupType: "collection",
+          memberNames: [],
+          collectionGroupMode: "month",
+        }),
+        new Map(),
+      ).ok,
+    ).toBe(true);
   });
 });

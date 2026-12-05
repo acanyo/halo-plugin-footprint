@@ -9,9 +9,12 @@ import { Dialog, Toast, VButton, VModal, VSpace } from "@halo-dev/components";
 import type { Footprint, FootprintGroup, Option } from "@/api/models";
 import { footprintApiClient } from "@/api";
 import {
+  COLLECTION_GROUP_MODE_OPTIONS,
   MAX_GROUP_MEMBERS,
+  collectionGroupModeLabel,
   groupRange,
   groupCover,
+  normalizeCollectionGroupMode,
   sortFootprintsForGroup,
   sortFootprintsByVisitTime,
   summarizeGroup,
@@ -56,6 +59,7 @@ function blankGroup(): FootprintGroup {
       coverFocus: "center",
       memberNames: [],
       memberOrderMode: "time",
+      collectionGroupMode: "none",
       sortOrder: undefined,
       pinned: false,
       targetCount: undefined,
@@ -150,6 +154,9 @@ function resetForm() {
     next.spec.groupType === "collection" && next.spec.memberOrderMode === "manual"
       ? "manual"
       : "time";
+  next.spec.collectionGroupMode = normalizeCollectionGroupMode(
+    next.spec.collectionGroupMode,
+  );
   next.spec.coverFocus = ["top", "bottom", "left", "right"].includes(
     String(next.spec.coverFocus || ""),
   )
@@ -309,6 +316,13 @@ async function save() {
       submit.spec.groupType === "collection" && submit.spec.memberOrderMode === "manual"
         ? "manual"
         : "time";
+    if (submit.spec.groupType === "collection") {
+      submit.spec.collectionGroupMode = normalizeCollectionGroupMode(
+        submit.spec.collectionGroupMode,
+      );
+    } else {
+      delete submit.spec.collectionGroupMode;
+    }
     submit.spec.pinned = submit.spec.pinned === true;
     if (!Number.isInteger(Number(submit.spec.sortOrder)) || Number(submit.spec.sortOrder) < 0) {
       delete submit.spec.sortOrder;
@@ -463,6 +477,10 @@ async function save() {
                         个省份
                       </dd>
                     </div>
+                    <div v-if="formState.spec.groupType === 'collection'">
+                      <dt>分组</dt>
+                      <dd>{{ collectionGroupModeLabel(formState.spec.collectionGroupMode) }}</dd>
+                    </div>
                   </dl>
                 </div>
               </article>
@@ -523,6 +541,15 @@ async function save() {
                   { label: '按访问时间', value: 'time' },
                   { label: '手动顺序', value: 'manual' },
                 ]"
+              />
+              <FormKit
+                v-if="formState.spec.groupType === 'collection'"
+                v-model="formState.spec.collectionGroupMode"
+                type="select"
+                name="collectionGroupMode"
+                label="分组方式"
+                :options="COLLECTION_GROUP_MODE_OPTIONS"
+                help="按所选方式把成员划分成多个章节；不分组时继续显示为单个相册网格。"
               />
               <FootprintGroupMemberPicker
                 v-model="formState.spec.memberNames"
