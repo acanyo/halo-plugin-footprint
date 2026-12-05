@@ -7290,6 +7290,20 @@ import {
             Math.abs(localY) <= rect.height / 2 + 2;
     }
 
+    function pointToRectDistance(point, rect) {
+        const dx = Math.max(
+            rect.x - point.x,
+            0,
+            point.x - (rect.x + rect.w)
+        );
+        const dy = Math.max(
+            rect.y - point.y,
+            0,
+            point.y - (rect.y + rect.h)
+        );
+        return Math.hypot(dx, dy);
+    }
+
     function hitTest(point) {
         const world = screenToWorld(point);
         for (let index = sceneTicketRects.length - 1; index >= 0; index--) {
@@ -7355,16 +7369,49 @@ import {
                 world.y <= group.titleRect.y + group.titleRect.h) {
                 return { group, photo: null, footprintCluster: null, pin: false };
             }
-            const component = group.components.find(rect =>
+        }
+        for (let index = groups.length - 1; index >= 0; index--) {
+            const group = groups[index];
+            if (Math.hypot(world.x - group.pinX, world.y - group.pinY) <= 14) {
+                return {
+                    group,
+                    photo: null,
+                    footprintCluster: null,
+                    pin: true
+                };
+            }
+        }
+
+        // 分组外接框会覆盖照片之间的空白；多个城市交叠时，
+        // 以离鼠标最近的实际内容判定，避免后绘制的宽外接框抢占命中。
+        const componentHits = [];
+        groups.forEach((group, order) => {
+            const insideComponent = group.components.some(rect =>
                 world.x >= rect.x && world.x <= rect.x + rect.w &&
                 world.y >= rect.y && world.y <= rect.y + rect.h
             );
-            if (component) {
-                return { group, photo: null, footprintCluster: null, pin: false };
-            }
-            if (Math.hypot(world.x - group.pinX, world.y - group.pinY) <= 14) {
-                return { group, photo: null, pin: true };
-            }
+            if (!insideComponent) return;
+            const contentRects = groupContentRects(group);
+            componentHits.push({
+                group,
+                order,
+                distance: contentRects.length
+                    ? Math.min(...contentRects.map(rect =>
+                        pointToRectDistance(world, rect)
+                    ))
+                    : Infinity
+            });
+        });
+        componentHits.sort((a, b) =>
+            a.distance - b.distance || b.order - a.order
+        );
+        if (componentHits.length) {
+            return {
+                group: componentHits[0].group,
+                photo: null,
+                footprintCluster: null,
+                pin: false
+            };
         }
         return null;
     }
