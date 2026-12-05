@@ -4,6 +4,9 @@ import {
     applyAccentToDocument
 } from '../shared/accent.js';
 import { cityTitleAttachmentCost } from './modules/city-title-layout.js';
+import {
+    shouldRevealFootprintLabels
+} from './modules/group-label-visibility.js';
 
 (async () => {
     'use strict';
@@ -6243,9 +6246,10 @@ import { cityTitleAttachmentCost } from './modules/city-title-layout.js';
         );
         const zoomLabels = camera.scale / Math.max(0.001, initialScale) >=
             LABEL_ZOOM_THRESHOLD;
-        const labelMode = (state.selectedId
-            ? 'selected:' + state.selectedId
-            : (state.hoveredId ? 'hover:' + state.hoveredId : 'idle')) +
+        const labelMode = [
+            state.selectedId ? 'selected:' + state.selectedId : 'idle',
+            'hover:' + (state.hoveredId || '')
+        ].join(':') +
             ':' + (zoomLabels ? 'labels' : 'plain');
         const key = [
             state.theme,
@@ -6814,11 +6818,14 @@ import { cityTitleAttachmentCost } from './modules/city-title-layout.js';
     }
 
     function shouldDrawFootprintLabels(group) {
-        if (exporting) return true;
-        if (state.selectedId) return group.id === state.selectedId;
-        if (state.hoveredId) return group.id === state.hoveredId;
-        return camera.scale / Math.max(0.001, initialScale) >=
-            LABEL_ZOOM_THRESHOLD;
+        return shouldRevealFootprintLabels({
+            exporting,
+            selectedId: state.selectedId,
+            hoveredId: state.hoveredId,
+            groupId: group.id,
+            zoomLabels: camera.scale / Math.max(0.001, initialScale) >=
+                LABEL_ZOOM_THRESHOLD
+        });
     }
 
     function shouldShowCityTitleBackground(group) {
