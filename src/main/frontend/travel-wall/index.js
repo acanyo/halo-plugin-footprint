@@ -1774,6 +1774,7 @@ import {
         groupTerritories
     ) {
         let best = null;
+        let bestInterior = null;
         const seen = new Set();
         const blockers = occupied.concat(reservedLabels);
         const territories = groupTerritories || [];
@@ -1798,6 +1799,17 @@ import {
         const clusterTop = Math.min(...clusters.map(cluster => cluster.y));
         const clusterBottom = Math.max(...clusters.map(cluster =>
             cluster.y + cluster.h));
+        const clusterLeft = Math.min(...clusters.map(cluster => cluster.x));
+        const clusterRight = Math.max(...clusters.map(cluster =>
+            cluster.x + cluster.w));
+
+        function centerInsideCluster(candidate) {
+            return !isTitle &&
+                candidate.x + candidate.w / 2 >= clusterLeft &&
+                candidate.x + candidate.w / 2 <= clusterRight &&
+                candidate.y + candidate.h / 2 >= clusterTop &&
+                candidate.y + candidate.h / 2 <= clusterBottom;
+        }
 
         function isFree(candidate) {
             const blockedByContent = blockers.some(rect =>
@@ -1807,7 +1819,9 @@ import {
                     LABEL_CLEARANCE
                 )
             );
-            const blockedByTerritory = territories.some(territory =>
+            // 足迹标签要钻进自己照片组内部的空隙；其他城市的外接矩形
+            // 只用于给城市标题留出整体边界，不能把这类真实空位一并封死。
+            const blockedByTerritory = isTitle && territories.some(territory =>
                 territory.groupId !== item.groupId &&
                 rectsOverlapWithPadding(
                     candidate, territory, LABEL_CLEARANCE
@@ -1849,9 +1863,9 @@ import {
                 h: item.h
             };
             const key = candidate.x + ':' + candidate.y + ':' + candidate.w;
-            if (seen.has(key)) return;
+            if (seen.has(key)) return null;
             seen.add(key);
-            if (!isFree(candidate)) return;
+            if (!isFree(candidate)) return null;
             const distance = Math.min(...(
                 photoAnchors.length ? photoAnchors : clusters
             ).map(anchor => rectDistance(candidate, anchor)));
@@ -1881,14 +1895,18 @@ import {
             const score = distanceCost + edgePenalty + sidePenalty -
                 rowProgress * 6 + territoryPenalty(candidate) +
                 titleLabelPenalty(candidate);
-            if (!best || score < best.score) {
-                best = {
-                    ...candidate,
-                    score,
-                    distance,
-                    overlay: false
-                };
+            const result = {
+                ...candidate,
+                score,
+                distance,
+                overlay: false
+            };
+            if (!best || score < best.score) best = result;
+            if (centerInsideCluster(candidate) &&
+                (!bestInterior || score < bestInterior.score)) {
+                bestInterior = result;
             }
+            return result;
         }
 
         if (photoAnchors.length) {
@@ -1938,8 +1956,61 @@ import {
                     });
                 });
             });
-            if (best) return best;
         }
+
+        // 照片行之间常有一块横向空隙。只贴着单张照片上下左右找位置，
+        // 容易漏掉这种组内空位，最后把标签挤到整组外面。用照片边缘组合出
+        // 候选坐标，并让中心落在照片组内的位置优先于外部位置。
+        if (!isTitle) {
+            const xCandidates = new Set();
+            const yCandidates = new Set();
+            const addNumber = (set, value) => {
+                if (Number.isFinite(value)) set.add(Math.round(value));
+            };
+            photoAnchors.forEach(anchor => {
+                [anchor.x, anchor.x + anchor.w / 2, anchor.x + anchor.w]
+                    .forEach(edge => {
+                        addNumber(xCandidates, edge - item.w / 2);
+                        addNumber(xCandidates, edge - item.w - gap);
+                        addNumber(xCandidates, edge + gap);
+                    });
+                [anchor.y, anchor.y + anchor.h / 2, anchor.y + anchor.h]
+                    .forEach(edge => {
+                        addNumber(yCandidates, edge - item.h / 2);
+                        addNumber(yCandidates, edge - item.h - gap);
+                        addNumber(yCandidates, edge + gap);
+                    });
+            });
+            const centerX = (clusterLeft + clusterRight) / 2;
+            const centerY = (clusterTop + clusterBottom) / 2;
+            const sortedX = [...xCandidates].sort((a, b) =>
+                Math.abs(a + item.w / 2 - centerX) -
+                Math.abs(b + item.w / 2 - centerX)
+            );
+            const sortedY = [...yCandidates].sort((a, b) =>
+                Math.abs(a + item.h / 2 - centerY) -
+                Math.abs(b + item.h / 2 - centerY)
+            );
+            for (const x of sortedX) {
+                for (const y of sortedY) {
+                    const candidate = {
+                        x,
+                        y,
+                        w: item.w,
+                        h: item.h
+                    };
+                    if (centerInsideCluster(candidate)) {
+                        const spot = consider(
+                            x, y, item.w, undefined, 'inside'
+                        );
+                        if (spot) return spot;
+                    }
+                }
+            }
+        }
+
+        if (bestInterior) return bestInterior;
+        if (best) return best;
 
         for (let step = 0; step <= searchLimit; step += 6) {
             widths.forEach(width => {
@@ -2241,11 +2312,6 @@ import {
                             fallback,
                             rect,
                             LABEL_CLEARANCE
-                        )
-                    ) || groupTerritories.some(territory =>
-                        territory.groupId !== group.id &&
-                        rectsOverlapWithPadding(
-                            fallback, territory, LABEL_CLEARANCE
                         )
                     );
                     if (!blocked && !labelHitsMap(fallback, mapRect)) {
