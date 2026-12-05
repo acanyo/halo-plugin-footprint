@@ -3,6 +3,7 @@ import {
     accentRgba,
     applyAccentToDocument
 } from '../shared/accent.js';
+import { cityTitleAttachmentCost } from './modules/city-title-layout.js';
 
 (async () => {
     'use strict';
@@ -1780,7 +1781,6 @@ import {
         const territories = groupTerritories || [];
         const gap = 6;
         const isTitle = item.kind === 'title';
-        const territoryPreferenceGap = isTitle ? 30 : LABEL_CLEARANCE;
         const searchLimit = isTitle ? 84 : 96;
         const lateralOffsets = isTitle
             ? [0, 12, -12, 24, -24]
@@ -1802,6 +1802,12 @@ import {
         const clusterLeft = Math.min(...clusters.map(cluster => cluster.x));
         const clusterRight = Math.max(...clusters.map(cluster =>
             cluster.x + cluster.w));
+        const titleCoreRect = {
+            x: clusterLeft,
+            y: clusterTop,
+            w: clusterRight - clusterLeft,
+            h: clusterBottom - clusterTop
+        };
 
         function centerInsideCluster(candidate) {
             return !isTitle &&
@@ -1831,16 +1837,11 @@ import {
                 !labelHitsMap(candidate, mapRect);
         }
 
-        function territoryPenalty(candidate) {
-            if (!isTitle) return 0;
-            return territories.reduce((sum, territory) => {
-                if (territory.groupId === item.groupId) return sum;
-                return sum + Math.max(
-                    0,
-                    territoryPreferenceGap -
-                        rectDistance(candidate, territory)
-                );
-            }, 0);
+        function nearestTerritoryDistance(candidate) {
+            if (!isTitle || !territories.length) return Infinity;
+            return Math.min(...territories
+                .filter(territory => territory.groupId !== item.groupId)
+                .map(territory => rectDistance(candidate, territory)));
         }
 
         function titleLabelPenalty(candidate) {
@@ -1869,16 +1870,8 @@ import {
             const distance = Math.min(...(
                 photoAnchors.length ? photoAnchors : clusters
             ).map(anchor => rectDistance(candidate, anchor)));
-            const edgePenalty = preferredEdge === 'bottom' &&
-                candidate.y < clusters[0].y ? (isTitle ? 4 : 24) :
-                preferredEdge === 'top' &&
-                    candidate.y > clusters[0].y ? (isTitle ? 4 : 24) : 0;
-            const titleSidePenalty = isTitle
-                ? (side === preferredEdge ? 0 :
-                    side === 'top' || side === 'bottom' ? 4 : 36)
-                : 0;
             const sidePenalty = isTitle
-                ? titleSidePenalty
+                ? 0
                 : (side === 'right' ? 0 :
                     side === 'bottom' ? 4 :
                         side === 'top' ? 18 :
@@ -1891,10 +1884,15 @@ import {
                     1
                 )
                 : 0;
-            const distanceCost = isTitle ? distance * 0.55 : distance;
-            const score = distanceCost + edgePenalty + sidePenalty -
-                rowProgress * 6 + territoryPenalty(candidate) +
-                titleLabelPenalty(candidate);
+            const score = isTitle
+                ? cityTitleAttachmentCost({
+                    candidate,
+                    coreRect: titleCoreRect,
+                    side,
+                    preferredEdge,
+                    neighborDistance: nearestTerritoryDistance(candidate)
+                }) + titleLabelPenalty(candidate)
+                : distance + sidePenalty - rowProgress * 6;
             const result = {
                 ...candidate,
                 score,
@@ -2010,6 +2008,39 @@ import {
         }
 
         if (bestInterior) return bestInterior;
+
+        // 城市标题不只围绕某一个足迹簇找位，而是围绕整座城市的照片外框
+        // 尝试四条边。这样多组照片之间、整组侧边的真实空位不会因为
+        // 某一张照片旁边先找到一个位置就被跳过。
+        if (isTitle) {
+            const centerX = (clusterLeft + clusterRight) / 2;
+            const centerY = (clusterTop + clusterBottom) / 2;
+            widths.forEach(width => {
+                for (let step = 0; step <= searchLimit; step += 6) {
+                    consider(
+                        centerX - width / 2,
+                        clusterTop - item.h - gap - step,
+                        width, undefined, 'top'
+                    );
+                    consider(
+                        centerX - width / 2,
+                        clusterBottom + gap + step,
+                        width, undefined, 'bottom'
+                    );
+                    consider(
+                        clusterLeft - width - gap - step,
+                        centerY - item.h / 2,
+                        width, undefined, 'left'
+                    );
+                    consider(
+                        clusterRight + gap + step,
+                        centerY - item.h / 2,
+                        width, undefined, 'right'
+                    );
+                }
+            });
+        }
+
         if (best) return best;
 
         for (let step = 0; step <= searchLimit; step += 6) {
@@ -4231,6 +4262,8 @@ import {
         separateCityTitles(mapRect);
         markPhase('titleSeparation');
         preferCenteredCityTitlesBelow(mapRect);
+        markPhase('titleCentering');
+        reattachCityTitles(mapRect);
         markPhase('titleReattach');
         normalizeWorldBounds();
         markPhase('normalize');
