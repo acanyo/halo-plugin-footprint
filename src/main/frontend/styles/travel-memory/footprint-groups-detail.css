@@ -958,20 +958,14 @@
 
 .group-wish-detail-panel::after {
     position: absolute;
-    top: 24px;
-    right: 28px;
-    display: grid;
-    width: 48px;
-    height: 48px;
-    place-items: center;
-    border: 1px solid var(--group-accent-line);
-    border-radius: 50%;
-    color: var(--group-accent-text);
+    top: 26px;
+    right: 30px;
+    color: var(--group-accent-line);
     font-family: var(--fp-font-title);
-    font-size: 22px;
+    font-size: 84px;
     line-height: 1;
-    content: "路";
-    opacity: 0.68;
+    content: attr(data-wish-watermark);
+    opacity: 0.34;
     pointer-events: none;
 }
 
@@ -1367,9 +1361,7 @@
     .group-wish-detail-panel::after {
         top: 18px;
         right: 16px;
-        width: 42px;
-        height: 42px;
-        font-size: 18px;
+        font-size: 56px;
     }
 
     .group-wish-detail-panel h1 {

@@ -697,7 +697,7 @@ function tripCardHtml(group, priority = false) {
     return `
         <article class="group-library-card group-library-card--trip">
             <button type="button" class="group-library-card-hit" data-group-key="${escapeHtml(group.key)}"
-                aria-label="打开旅程路线：${escapeHtml(group.title)}"></button>
+                aria-label="打开旅程路线：${escapeHtml(group.title)}，共 ${group.members.length} 站，起点 ${escapeHtml(first?.name || '待定')}，终点 ${escapeHtml(last?.name || '待定')}"></button>
             <div class="group-card-cover group-card-cover--trip group-media-frame${group.cover ? '' : ' is-media-empty'}">
                 <span class="group-media-fallback" aria-hidden="true">${fallback}</span>
                 ${group.cover
@@ -717,7 +717,7 @@ function tripCardHtml(group, priority = false) {
                     <span><small>起点</small><b>${escapeHtml(first?.name || '待定')}</b></span>
                     <i></i>
                     <span><small>终点</small><b>${escapeHtml(last?.name || '待定')}</b></span>
-                    <em>${group.members.length} 站</em>
+                    <em>共 ${group.members.length} 站</em>
                 </div>
             </div>
             <footer class="group-card-footer">
@@ -2156,6 +2156,7 @@ function renderWishDetail() {
         item => item.key === wish.spec.realizedGroupName
     );
     const tags = Array.isArray(wish.spec.tags) ? wish.spec.tags : [];
+    const watermarkInitial = Array.from(wish.spec.title || '').find(char => char.trim()) || '愿';
     view.innerHTML = `
         <header class="group-library-top group-wish-detail-top">
             <button id="footprintGroupsBack" class="fp-btn" type="button" aria-label="返回未来足迹列表">
@@ -2174,7 +2175,8 @@ function renderWishDetail() {
         </header>
         <article class="group-detail is-wish-detail" tabindex="-1">
             <section class="group-wish-detail-panel"
-                data-wish-status="${wishStatusKey(wish.spec.status)}">
+                data-wish-status="${wishStatusKey(wish.spec.status)}"
+                data-wish-watermark="${escapeHtml(watermarkInitial)}">
                 <div class="group-wish-detail-kicker">
                     <span>未来足迹</span>
                     <b>${escapeHtml(wishStatusText(wish))}</b>
