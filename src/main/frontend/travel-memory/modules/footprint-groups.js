@@ -45,6 +45,7 @@ const UPDATED_AT_ANNOTATION = 'footprint.lik.cc/updated-at';
 const GROUP_FILTER_ORDER = ['all', 'trip', 'collection', 'wish'];
 const WISH_FILTER_ORDER = ['all', ...WISH_STATUS_ORDER];
 const LIST_SWAP_ANIMATION_MS = 540;
+const ROUTE_TARGET_FLASH_MS = 2700;
 const GROUP_SECTION_COPY = Object.freeze({
     trip: '从启程到归途，走过的路都在这里续成章节。',
     collection: '把散落各地的心动风景，收进同一本主题旅行册。',
@@ -83,6 +84,7 @@ let mapWishStatusFilter = 'all';
 let introContentSnapshot = null;
 let listLayoutObserver = null;
 let listLayoutFrame = 0;
+const routeTargetFlashTimers = new WeakMap();
 
 function announce(message) {
     if (!liveRegion) return;
@@ -93,6 +95,31 @@ function announce(message) {
             liveRegion.textContent = message;
         });
     }, 40);
+}
+
+function clearRouteTargetSelection() {
+    view?.querySelectorAll('.group-trip-detail-route .is-route-target').forEach(button => {
+        button.classList.remove('is-route-target');
+    });
+    view?.querySelectorAll('.group-member-row.is-route-target').forEach(target => {
+        clearTimeout(routeTargetFlashTimers.get(target));
+        routeTargetFlashTimers.delete(target);
+        target.classList.remove('is-route-target', 'is-route-target-flash');
+    });
+}
+
+function activateRouteTarget(button, target) {
+    if (!target) return;
+    clearRouteTargetSelection();
+    button.classList.add('is-route-target');
+    target.classList.add('is-route-target');
+    void target.offsetWidth;
+    target.classList.add('is-route-target-flash');
+    const timer = window.setTimeout(() => {
+        target.classList.remove('is-route-target-flash');
+        routeTargetFlashTimers.delete(target);
+    }, ROUTE_TARGET_FLASH_MS);
+    routeTargetFlashTimers.set(target, timer);
 }
 
 function setBackgroundInert(inert) {
@@ -1165,11 +1192,11 @@ function bindListMore() {
     });
 }
 
-function bindSectionLanding(list) {
+function bindSectionLanding(list, initialScrollTop = list?.scrollTop || 0) {
     if (!list || list.dataset.sectionLandingBound === 'true') return;
     list.dataset.sectionLandingBound = 'true';
     const landed = new WeakSet();
-    let previousScrollTop = list.scrollTop;
+    let previousScrollTop = initialScrollTop;
     let frame = 0;
     let landingHold = null;
     let wheelGestureActive = false;
@@ -1320,7 +1347,7 @@ function syncWishStatusButtons() {
 
 function renderList(options = {}) {
     if (!view) return;
-    visibleListCount = LIST_PAGE_SIZE;
+    if (!options.restore) visibleListCount = LIST_PAGE_SIZE;
     view.classList.toggle('no-top-entry-animation', options.animateTop === false);
     const counts = filterCounts();
     const summary = [
@@ -1415,8 +1442,10 @@ function renderList(options = {}) {
             </main>
         </div>`;
     renderListItems();
-    bindMobileListTools(view.querySelector('.group-library-list'));
-    bindSectionLanding(view.querySelector('.group-library-list'));
+    const list = view.querySelector('.group-library-list');
+    if (options.restore && list) list.scrollTop = listScrollTop;
+    bindMobileListTools(list);
+    bindSectionLanding(list, options.restore ? listScrollTop : list?.scrollTop || 0);
     view.querySelector('#footprintGroupsBack')?.addEventListener('click', () => closeFootprintGroups());
     view.querySelectorAll('[data-group-filter]').forEach(button => {
         button.addEventListener('click', () => {
@@ -1496,10 +1525,12 @@ function renderList(options = {}) {
     }
     if (options.restore) {
         requestAnimationFrame(() => {
-            const list = view.querySelector('.group-library-list');
             if (list) list.scrollTop = listScrollTop;
             const target = listFocusKey
-                ? view.querySelector(`[data-group-key="${CSS.escape(listFocusKey)}"]`)
+                ? view.querySelector(
+                    `[data-group-key="${CSS.escape(listFocusKey)}"], ` +
+                    `[data-wish-key="${CSS.escape(listFocusKey)}"]`
+                )
                 : view.querySelector(`[data-group-filter="${activeFilter}"]`);
             target?.focus({ preventScroll: true });
         });
@@ -1546,6 +1577,7 @@ function memberCardHtml(member, index, segment) {
                     </span>
                 </span>
             </button>
+            <span class="group-member-locate-badge" aria-hidden="true">已定位 · 第 ${index + 1} 站</span>
         </li>`;
 }
 
@@ -2081,6 +2113,7 @@ function renderDetail() {
                         : 'smooth'
                 });
                 target.querySelector('.group-member-main')?.focus({ preventScroll: true });
+                activateRouteTarget(button, target);
             }
             if (activeFromMap) deps.focusGroupMember?.(activeGroup, index);
             announce(`已定位到第 ${index + 1} 站，${activeGroup.members[index].name}`);
@@ -2675,7 +2708,10 @@ export function setupFootprintGroups(d) {
             const index = activeGroup.members.findIndex(
                 member => member.key === memberButton.dataset.memberKey
             );
-            if (index >= 0) openMemberFromDetail(activeGroup.members[index]);
+            if (index >= 0) {
+                clearRouteTargetSelection();
+                openMemberFromDetail(activeGroup.members[index]);
+            }
         });
     }
     document.addEventListener('keydown', event => {

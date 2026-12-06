@@ -235,7 +235,7 @@
 
 .group-trip-detail-route li::before {
     position: absolute;
-    top: 5px;
+    top: 8px;
     right: 50%;
     left: -50%;
     height: 1px;
@@ -276,6 +276,23 @@
 
 .group-trip-detail-route li button:hover {
     background: var(--group-surface-soft);
+}
+
+.group-trip-detail-route li button.is-route-target {
+    background: var(--group-accent-soft);
+}
+
+.group-trip-detail-route li button.is-route-target i {
+    background: var(--group-accent);
+    box-shadow:
+        0 0 0 3px var(--group-accent-soft),
+        0 0 0 5px var(--group-accent-line);
+    transform: scale(1.18);
+}
+
+.group-trip-detail-route li button.is-route-target span {
+    color: var(--group-accent-text);
+    font-weight: 600;
 }
 
 .group-trip-detail-route li button:focus-visible {
@@ -493,6 +510,98 @@
 .group-member-row:hover,
 .group-member-row:focus-within {
     border-color: var(--group-border-strong);
+}
+
+.group-member-row.is-route-target {
+    border-color: var(--group-accent-line);
+    background:
+        linear-gradient(90deg, var(--group-accent-soft), transparent 34%),
+        var(--group-surface-solid);
+}
+
+.group-member-row.is-route-target::after {
+    position: absolute;
+    top: 9px;
+    bottom: 9px;
+    left: 0;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background: var(--group-accent);
+    content: "";
+    pointer-events: none;
+}
+
+.group-member-row.is-route-target-flash {
+    animation: groupMemberTargetFlash 2700ms var(--fp-ease);
+}
+
+@keyframes groupMemberTargetFlash {
+    0% {
+        box-shadow: 0 0 0 0 transparent;
+    }
+
+    10% {
+        box-shadow: 0 0 0 7px var(--group-accent-soft);
+    }
+
+    24% {
+        box-shadow: 0 0 0 1px var(--group-accent-soft);
+    }
+
+    38% {
+        box-shadow: 0 0 0 6px var(--group-accent-soft);
+    }
+
+    52% {
+        box-shadow: 0 0 0 1px var(--group-accent-soft);
+    }
+
+    68% {
+        box-shadow: 0 0 0 5px var(--group-accent-soft);
+    }
+
+    84% {
+        box-shadow: 0 0 0 2px var(--group-accent-soft);
+    }
+
+    100% {
+        box-shadow: 0 0 0 0 transparent;
+    }
+}
+
+.group-member-locate-badge {
+    position: absolute;
+    top: 9px;
+    right: 12px;
+    z-index: 2;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--group-accent);
+    color: var(--fp-accent-ink);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.5;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-4px);
+}
+
+.group-member-row.is-route-target-flash .group-member-locate-badge {
+    animation: groupMemberLocateBadge 2200ms var(--fp-ease) both;
+}
+
+@keyframes groupMemberLocateBadge {
+    0%,
+    100% {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+
+    12%,
+    76% {
+        opacity: 1;
+        transform: none;
+    }
 }
 
 .group-member-row::before {
@@ -831,22 +940,38 @@
     padding: clamp(26px, 5vw, 58px);
     border: 1px solid var(--group-border);
     border-radius: 18px;
-    background:
-        linear-gradient(135deg, var(--group-accent-soft), transparent 48%),
-        var(--group-surface-solid);
+    background: var(--group-surface-solid);
     box-shadow: var(--group-shadow);
+}
+
+.group-wish-detail-panel::before {
+    position: absolute;
+    top: 24px;
+    bottom: 24px;
+    left: 0;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background: var(--group-accent);
+    content: "";
+    pointer-events: none;
 }
 
 .group-wish-detail-panel::after {
     position: absolute;
-    top: 26px;
-    right: 30px;
-    color: var(--group-accent-line);
+    top: 24px;
+    right: 28px;
+    display: grid;
+    width: 48px;
+    height: 48px;
+    place-items: center;
+    border: 1px solid var(--group-accent-line);
+    border-radius: 50%;
+    color: var(--group-accent-text);
     font-family: var(--fp-font-title);
-    font-size: 84px;
+    font-size: 22px;
     line-height: 1;
     content: "路";
-    opacity: 0.34;
+    opacity: 0.68;
     pointer-events: none;
 }
 
@@ -1242,7 +1367,9 @@
     .group-wish-detail-panel::after {
         top: 18px;
         right: 16px;
-        font-size: 56px;
+        width: 42px;
+        height: 42px;
+        font-size: 18px;
     }
 
     .group-wish-detail-panel h1 {
@@ -1257,6 +1384,21 @@
 
 @media (prefers-reduced-motion: reduce) {
     #footprintGroupsView.show > .group-library-top {
+        animation: none;
+    }
+
+    .group-member-row.is-route-target {
+        border-color: var(--group-accent);
+    }
+
+    .group-member-row.is-route-target-flash {
+        box-shadow: 0 0 0 3px var(--group-accent-soft);
+        animation: none;
+    }
+
+    .group-member-row.is-route-target-flash .group-member-locate-badge {
+        opacity: 1;
+        transform: none;
         animation: none;
     }
 

@@ -397,19 +397,29 @@
 }
 
 .group-next-wish {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "copy side";
     align-items: center;
     min-width: 0;
-    padding: 15px 16px;
+    padding: 15px 16px 15px 24px;
     gap: 18px;
     overflow: hidden;
-    border: 1px solid var(--group-accent-line);
+    border: 1px solid var(--group-border);
     border-radius: 13px;
-    background:
-        linear-gradient(115deg, var(--group-accent-soft), transparent 58%),
-        var(--group-surface-solid);
+    background: var(--group-surface-solid);
+    box-shadow: 0 1px 0 var(--group-surface-soft);
+}
+
+.group-next-wish::before {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 5px;
+    border-radius: 12px 0 0 12px;
+    background: var(--group-accent);
+    content: "";
+    pointer-events: none;
 }
 
 .group-next-wish--editorial {
@@ -430,13 +440,21 @@
 }
 
 .group-next-wish-copy > span {
+    display: inline-flex;
+    align-items: center;
+    min-height: 20px;
+    padding: 0 7px;
+    border: 1px solid var(--group-accent-line);
+    border-radius: 4px;
+    background: var(--group-accent-soft);
     color: var(--group-accent-text);
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 600;
+    letter-spacing: 0.08em;
 }
 
 .group-next-wish-copy h4 {
-    margin: 5px 0 0;
+    margin: 7px 0 0;
     overflow: hidden;
     color: var(--group-ink);
     font-family: var(--fp-font-title);
@@ -459,7 +477,7 @@
     align-content: center;
     min-width: 0;
     padding-left: 24px;
-    border-left: 1px solid var(--group-border);
+    border-left: 1px dashed var(--group-border-strong);
 }
 
 .group-next-wish-detail > span {
@@ -919,7 +937,7 @@
         width: 100%;
         max-width: none;
         gap: 12px;
-        padding: 13px;
+        padding: 13px 13px 13px 21px;
     }
 
     .group-next-wish-sticky {
@@ -940,7 +958,7 @@
 
     .group-next-wish-detail {
         padding: 12px 0 0;
-        border-top: 1px solid var(--group-border);
+        border-top: 1px dashed var(--group-border-strong);
         border-left: 0;
     }
 
