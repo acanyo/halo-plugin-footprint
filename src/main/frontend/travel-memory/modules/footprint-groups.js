@@ -2768,6 +2768,15 @@ export function initFootprintGroups() {
                 wishLayerMapMode ? filteredMapWishes() : wishes);
         }
     });
+    document.addEventListener('footprint:view-mode-changing', event => {
+        if (event.detail?.mode !== '3d') return;
+        if (activeWish && activeFromMap && !view.classList.contains('show')) {
+            deps.showWishOnMap?.(activeWish, '3d');
+        } else if (wishLayerVisible) {
+            deps.setWishLayerVisible?.(true,
+                wishLayerMapMode ? filteredMapWishes() : wishes, '3d');
+        }
+    });
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('view') === 'groups') {

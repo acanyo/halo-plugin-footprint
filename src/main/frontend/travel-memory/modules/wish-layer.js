@@ -143,7 +143,9 @@ export function clearWishLayer() {
 
 export function showWishLayer(wishes) {
     clearWishLayer();
-    if (!deps || deps.viewer().scene.mode !== Cesium.SceneMode.SCENE3D) return 0;
+    // 2D → 3D 的 morphComplete 回调可能仍处于场景过渡状态；实体可以先挂到 viewer，
+    // 等球体合并完成后自然显示。调用方已确保当前选择的是 3D 图层。
+    if (!deps) return 0;
     activeWishes = visibleWishes(wishes);
     wishEntities = activeWishes.map(addWishEntity);
     return wishEntities.length;

@@ -769,6 +769,13 @@
 }
 
 .fp-wish-map-marker {
+    /* 标记挂在高德地图层，不继承 #footprintGroupsView 内的局部变量，这里显式桥接全局视觉变量。 */
+    --group-ink: var(--fp-ink);
+    --group-border: var(--fp-rule);
+    --group-surface-solid: var(--fp-paper-raised);
+    --group-shadow: var(--fp-shadow);
+    --group-accent: var(--fp-accent);
+    --group-accent-soft: var(--fp-accent-soft);
     display: grid;
     min-width: 78px;
     justify-items: center;

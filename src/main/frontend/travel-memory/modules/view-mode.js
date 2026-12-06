@@ -265,6 +265,11 @@ function switchTo3D() {
     document.body.classList.remove('mode-2d');
     document.body.classList.add('mode-3d');
     deps.viewer().resize();   // 容器刚从隐藏恢复，先校正画布尺寸，避免 morph 过程变形
+    // 合并动画开始前先让 3D 专属图层接管（例如未来足迹），否则动画期间仍会看到
+    // 上一次留在 Cesium 场景里的普通城市聚合标记，直到 morphComplete 才切换。
+    document.dispatchEvent(new CustomEvent('footprint:view-mode-changing', {
+        detail: { mode: '3d' }
+    }));
     morphing = true;
     pendingMode = '3d';
     armMorphTimeout();

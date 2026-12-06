@@ -612,34 +612,44 @@ setInsightDeps({ footprints: () => FOOTPRINTS, cityList: () => cityListSnapshot(
             hideCityCard(false);
             rebuildMarkerModeFromCamera();
         },
-        setWishLayerVisible: (visible, list) => {
+        setWishLayerVisible: (visible, list, targetMode) => {
+            const amap = targetMode ? targetMode === '2d' : isAmapMode();
             if (!visible) {
                 hideMarkerCard();
-                if (isAmapMode()) {
-                    window.Footprint2D?.clearWishLayer?.();
-                    window.Footprint2D?.setFootprintEmphasis?.([]);
-                } else {
-                    clearWishLayer();
-                    setGroupEmphasis(null);
-                    rebuildMarkerModeFromCamera();
-                }
+                // 未来足迹可能先在 3D 打开、再随视图切换带到 2D；退出时必须两套图层都清理，
+                // 否则切回 3D 后旧实体重新出现，与普通足迹叠在一起。
+                window.Footprint2D?.clearWishLayer?.();
+                window.Footprint2D?.setFootprintEmphasis?.([]);
+                clearWishLayer();
+                setGroupEmphasis(null);
+                rebuildMarkerModeFromCamera();
                 return 0;
             }
-            if (isAmapMode()) {
+            if (amap) {
+                // 切到 2D 时清掉上一次留在 3D 场景里的 wish 实体，避免两套图层同时存在。
+                clearWishLayer();
+                setGroupEmphasis(null);
+                rebuildMarkerModeFromCamera();
                 window.Footprint2D?.show?.(() => {
                     window.Footprint2D?.setFootprintEmphasis?.([WISH_ONLY_FOOTPRINT_KEY]);
                     window.Footprint2D?.showWishLayer?.(list);
                 });
                 return (list || []).filter(wish => wish?.spec?.status !== 'visited').length;
             }
+            window.Footprint2D?.clearWishLayer?.();
+            window.Footprint2D?.setFootprintEmphasis?.([]);
             setGroupEmphasis(new Set([WISH_ONLY_FOOTPRINT_KEY]));
             return showWishLayer(list);
         },
-        showWishOnMap: (wish) => {
+        showWishOnMap: (wish, targetMode) => {
+            const amap = targetMode ? targetMode === '2d' : isAmapMode();
             const realized = FOOTPRINTS.find(
                 footprint => footprint.key === wish?.spec?.realizedFootprintName
             );
-            if (isAmapMode()) {
+            if (amap) {
+                clearWishLayer();
+                setGroupEmphasis(null);
+                rebuildMarkerModeFromCamera();
                 window.Footprint2D?.show?.(() => {
                     if (realized) window.Footprint2D?.focusFootprint?.(realized);
                     else {
@@ -649,6 +659,8 @@ setInsightDeps({ footprints: () => FOOTPRINTS, cityList: () => cityListSnapshot(
                 });
                 return;
             }
+            window.Footprint2D?.clearWishLayer?.();
+            window.Footprint2D?.setFootprintEmphasis?.([]);
             if (realized) {
                 setGroupEmphasis(new Set([realized.key]));
                 flyToGroupMember(realized, reduceMotion ? 0 : 0.9);
@@ -661,14 +673,11 @@ setInsightDeps({ footprints: () => FOOTPRINTS, cityList: () => cityListSnapshot(
         },
         clearWishOnMap: () => {
             hideMarkerCard();
-            if (isAmapMode()) {
-                window.Footprint2D?.clearWishLayer?.();
-                window.Footprint2D?.setFootprintEmphasis?.([]);
-            } else {
-                clearWishLayer();
-                setGroupEmphasis(null);
-                rebuildMarkerModeFromCamera();
-            }
+            window.Footprint2D?.clearWishLayer?.();
+            window.Footprint2D?.setFootprintEmphasis?.([]);
+            clearWishLayer();
+            setGroupEmphasis(null);
+            rebuildMarkerModeFromCamera();
         },
         resetGroupMapView: () => {
             if (isAmapMode()) window.Footprint2D?.resetView?.();
