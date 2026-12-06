@@ -1,5 +1,6 @@
 package cc.lik.footprint.page;
 
+import cc.lik.footprint.dto.BaseConfig;
 import cc.lik.footprint.model.Footprint;
 import cc.lik.footprint.model.FootprintGroup;
 import cc.lik.footprint.model.FootprintWish;
@@ -38,14 +39,11 @@ public class FootprintPageHandler {
     public Mono<ServerResponse> render(ServerRequest request) {
         return configService.getConfigByGroupName()
             .flatMap(settings -> {
-                boolean travelWallRequest =
-                    TRAVEL_WALL_VIEW.equals(
-                        request.queryParam("view").orElse("")
-                    );
-                if (travelWallRequest &&
-                    !Boolean.TRUE.equals(settings.getEnableTravelWall())) {
+                String requestedView = request.queryParam("view").orElse("");
+                if (!viewEnabled(requestedView, settings)) {
                     return ServerResponse.notFound().build();
                 }
+                boolean travelWallRequest = TRAVEL_WALL_VIEW.equals(requestedView);
 
                 // 按创建时间倒序排序
                 Comparator<Footprint> comparator = Comparator.comparing(
@@ -127,5 +125,24 @@ public class FootprintPageHandler {
                 return ServerResponse.status(INTERNAL_SERVER_ERROR)
                     .bodyValue("渲染足迹页面失败: " + e.getMessage());
             });
+    }
+
+    /**
+     * 内容入口关闭后，对应 ?view= 直达地址也必须失效。
+     * 未识别的 view 参数继续按普通足迹页处理，避免影响第三方链接或主题扩展参数。
+     */
+    static boolean viewEnabled(String view, BaseConfig settings) {
+        return switch (view) {
+            case TRAVEL_WALL_VIEW -> Boolean.TRUE.equals(settings.getEnableTravelWall());
+            case "city" -> enabled(settings.getEnableCityWall());
+            case "groups" -> enabled(settings.getEnableFootprintGroups());
+            case "books" -> enabled(settings.getEnableMemoryShelf());
+            case "tickets" -> enabled(settings.getEnableTicketGallery());
+            default -> true;
+        };
+    }
+
+    private static boolean enabled(Boolean value) {
+        return !Boolean.FALSE.equals(value);
     }
 }

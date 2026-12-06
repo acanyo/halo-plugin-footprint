@@ -42,6 +42,7 @@ public class SettingsMigration {
     /** 与 plugin.yaml 的 spec.configMapName 保持一致 */
     private static final String CONFIG_MAP_NAME = "plugin-footprint-configmap";
     private static final String SETTING_NAME = "plugin-footprint-settings";
+    private static final String FEATURE_GROUP = "features";
     private static final String CITY_WALL_GROUP = "cityWall";
 
     /** 拆分前所有 3D 相关配置的存放分组 */
@@ -100,7 +101,9 @@ public class SettingsMigration {
                 return Mono.empty();
             })
             .then();
-        return configMigration.then(ensureTravelWallSettingFields());
+        return configMigration
+            .then(ensureTravelWallSettingFields())
+            .then(ensureFeatureSettingFields());
     }
 
     /**
@@ -170,6 +173,105 @@ public class SettingsMigration {
                 log.error("补齐旅行记忆墙设置表单失败，可在下次插件重载后重试", e);
                 return Mono.empty();
             });
+    }
+
+    /**
+     * 补齐前台顶层功能入口开关。Halo DevTools 热重载不会自动把新增 Setting 分组
+     * 写进已经保存的 Setting 资源，因此这里创建缺失的 features 分组，并逐项补齐字段。
+     */
+    private Mono<Void> ensureFeatureSettingFields() {
+        return client.fetch(Setting.class, SETTING_NAME)
+            .flatMap(setting -> {
+                if (setting.getSpec() == null || setting.getSpec().getForms() == null) {
+                    return Mono.empty();
+                }
+                List<Setting.SettingForm> forms =
+                    new ArrayList<>(setting.getSpec().getForms());
+                Setting.SettingForm features = forms.stream()
+                    .filter(form -> FEATURE_GROUP.equals(form.getGroup()))
+                    .findFirst()
+                    .orElse(null);
+                boolean changed = false;
+                if (features == null) {
+                    features = new Setting.SettingForm();
+                    features.setGroup(FEATURE_GROUP);
+                    features.setLabel("前台功能入口");
+                    features.setFormSchema(new ArrayList<>());
+                    int insertAt = forms.size();
+                    for (int index = 0; index < forms.size(); index++) {
+                        if (BASE_GROUP.equals(forms.get(index).getGroup())) {
+                            insertAt = index + 1;
+                            break;
+                        }
+                    }
+                    forms.add(insertAt, features);
+                    changed = true;
+                }
+                List<Object> schema = features.getFormSchema() == null
+                    ? new ArrayList<>()
+                    : new ArrayList<>(features.getFormSchema());
+                for (Map<String, Object> field : featureSettingFields()) {
+                    changed |= upsertField(schema, field);
+                }
+                if (!changed) {
+                    return Mono.empty();
+                }
+                features.setFormSchema(schema);
+                setting.getSpec().setForms(forms);
+                return client.update(setting)
+                    .doOnNext(updated -> log.info(
+                        "足迹插件设置表单已补齐前台功能入口配置"))
+                    .then();
+            })
+            .onErrorResume(e -> {
+                log.error("补齐前台功能入口设置表单失败，可在下次插件重载后重试", e);
+                return Mono.empty();
+            });
+    }
+
+    private List<Map<String, Object>> featureSettingFields() {
+        return List.of(
+            Map.of(
+                "$formkit", "checkbox",
+                "name", "enableCityWall",
+                "label", "启用城记",
+                "value", true,
+                "help", "控制「城记」入口。关闭后隐藏入口并停止响应 ?view=city；"
+                    + "仍可从地图标记进入单个城市相册。"
+            ),
+            Map.of(
+                "$formkit", "checkbox",
+                "name", "enableFootprintGroups",
+                "label", "启用旅途",
+                "value", true,
+                "help", "控制「旅途」入口及其中的旅途集、未来足迹。"
+                    + "关闭后隐藏 3D 与 2D 入口，并停止响应 ?view=groups。"
+            ),
+            Map.of(
+                "$formkit", "checkbox",
+                "name", "enableMemoryShelf",
+                "label", "启用世界这本书",
+                "value", true,
+                "help", "控制「这本书」入口。关闭后隐藏入口、停止加载书架资源，"
+                    + "并停止响应 ?view=books。"
+            ),
+            Map.of(
+                "$formkit", "checkbox",
+                "name", "enableTicketGallery",
+                "label", "启用票根册",
+                "value", true,
+                "help", "控制票根册及城市页里的票根入口。关闭后隐藏相关按钮和票根计数，"
+                    + "并停止响应 ?view=tickets；已保存的票根数据不会删除。"
+            ),
+            Map.of(
+                "$formkit", "checkbox",
+                "name", "enableGuestbook",
+                "label", "启用留言板",
+                "value", true,
+                "help", "控制留言板入口和评论面板。关闭后不加载评论组件；"
+                    + "只有站点已启用评论且安装评论组件时才具备开启条件。"
+            )
+        );
     }
 
     private boolean appendField(List<Object> schema, Map<String, Object> field) {

@@ -152,6 +152,34 @@ spec:
             - label: 边框高亮环
               value: ring
               render: /plugins/footprint/assets/static/img/settings/highlight-ring.webp
+    - group: features
+      label: 前台功能入口
+      formSchema:
+        - $formkit: checkbox
+          name: enableCityWall
+          label: 启用城记
+          value: true
+          help: "控制 3D 导航坞里的「城记」入口。关闭后隐藏城记入口并停止响应 ?view=city；仍可从地图标记进入单个城市相册。"
+        - $formkit: checkbox
+          name: enableFootprintGroups
+          label: 启用旅途
+          value: true
+          help: "控制「旅途」入口及其中的旅途集、未来足迹。关闭后隐藏 3D 与 2D 的「旅途」入口，并停止响应 ?view=groups。"
+        - $formkit: checkbox
+          name: enableMemoryShelf
+          label: 启用世界这本书
+          value: true
+          help: "控制「这本书」入口。关闭后隐藏入口、停止加载书架资源，并停止响应 ?view=books；入口原本只在桌面端显示。"
+        - $formkit: checkbox
+          name: enableTicketGallery
+          label: 启用票根册
+          value: true
+          help: "控制票根册及城市页里的票根入口。关闭后隐藏相关按钮和票根计数，并停止响应 ?view=tickets；已保存的票根数据不会删除。"
+        - $formkit: checkbox
+          name: enableGuestbook
+          label: 启用留言板
+          value: true
+          help: "控制 3D 与 2D 的留言板入口和评论面板。关闭后不加载评论组件；只有站点已启用评论且安装评论组件时才具备开启条件。"
     - group: advanced
       label: 高级设置
       formSchema:

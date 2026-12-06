@@ -17,6 +17,7 @@ import {
     wishStatusKey,
     wishStatusLabel
 } from '../../shared/wish-status.js';
+import { featureEntryEnabled } from '../../shared/feature-flags.js';
 
 const view = document.getElementById('footprintGroupsView');
 const mapDock = document.getElementById('footprintGroupMapDock');
@@ -2463,6 +2464,7 @@ function closeOverlay(restoreFocus = true) {
 }
 
 export function openFootprintGroups(trigger, options = {}) {
+    if (!featureEntryEnabled('enableFootprintGroups')) return;
     if (!view) return;
     triggerElement = trigger || document.activeElement;
     deps.clearGroupOnMap();
@@ -2741,6 +2743,7 @@ export function setupFootprintGroups(d) {
 }
 
 export function initFootprintGroups() {
+    if (!featureEntryEnabled('enableFootprintGroups')) return;
     globeButton?.addEventListener('click', () => openFootprintGroups(globeButton));
     mapButton?.addEventListener('click', () => openFootprintGroups(mapButton));
 

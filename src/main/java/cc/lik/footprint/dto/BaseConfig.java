@@ -38,6 +38,13 @@ public class BaseConfig {
     /** 图片墙展示样式：original / gallery / filmstrip / journal / focus */
     private String photoWallStyle;
 
+    // 前台功能入口（group: features）
+    private Boolean enableCityWall;
+    private Boolean enableFootprintGroups;
+    private Boolean enableMemoryShelf;
+    private Boolean enableTicketGallery;
+    private Boolean enableGuestbook;
+
     // 3D 地球（group: globe3d）
     private String globeTitle;
     private String globeDesc;

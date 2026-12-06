@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -291,6 +292,48 @@ class SettingsMigrationTest {
         assertThat(String.valueOf(styleField.get("options")))
             .contains("经典软木板", "scrapbook")
             .doesNotContain("studio", "gallery", "旅行工作室", "收藏家画廊");
+        verify(client, atLeastOnce()).update(setting);
+    }
+
+    @Test
+    @DisplayName("已有 Setting 会幂等补齐前台功能入口分组")
+    void addsFeatureSettingGroup() {
+        Setting setting = new Setting();
+        Metadata metadata = new Metadata();
+        metadata.setName("plugin-footprint-settings");
+        setting.setMetadata(metadata);
+
+        Setting.SettingForm base = new Setting.SettingForm();
+        base.setGroup("base");
+        base.setLabel("基本设置");
+        base.setFormSchema(new java.util.ArrayList<>());
+        Setting.SettingSpec spec = new Setting.SettingSpec();
+        spec.setForms(new java.util.ArrayList<>(List.of(base)));
+        setting.setSpec(spec);
+
+        when(client.fetch(Setting.class, "plugin-footprint-settings"))
+            .thenReturn(Mono.just(setting));
+        when(client.update(any(Setting.class)))
+            .thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+
+        migration.migrate().block();
+        migration.migrate().block();
+
+        Setting.SettingForm features = setting.getSpec().getForms().stream()
+            .filter(form -> "features".equals(form.getGroup()))
+            .findFirst()
+            .orElseThrow();
+        List<String> fieldNames = features.getFormSchema().stream()
+            .filter(Map.class::isInstance)
+            .map(item -> String.valueOf(((Map<?, ?>) item).get("name")))
+            .toList();
+        assertThat(fieldNames).containsExactly(
+            "enableCityWall",
+            "enableFootprintGroups",
+            "enableMemoryShelf",
+            "enableTicketGallery",
+            "enableGuestbook"
+        );
         verify(client).update(setting);
     }
 

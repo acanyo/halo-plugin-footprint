@@ -43,6 +43,9 @@
 .map-controls > * {
     flex-shrink: 0;
 }
+.map-controls [hidden] {
+    display: none !important;
+}
 /* 时间线打开时，控制栏贴到抽屉左边 */
 .map-controls.open {
     left: auto;

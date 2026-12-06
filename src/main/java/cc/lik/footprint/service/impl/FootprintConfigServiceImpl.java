@@ -17,7 +17,7 @@ import run.halo.app.plugin.ReactiveSettingFetcher;
 import java.util.Map;
 
 /**
- * 配置组装：六组 setting + 三个 Secret → 一份 BaseConfig。
+ * 配置组装：七个 setting 分组 + 三个 Secret → 一份 BaseConfig。
  *
  * <p>这里只有「读」和「拼」，没有任何业务逻辑。两个细节值得留意：</p>
  * <ul>
@@ -41,6 +41,7 @@ public class FootprintConfigServiceImpl implements FootprintConfigService {
         return Mono.zip(
                 fetchSetting("base")
                     .switchIfEmpty(Mono.error(new RuntimeException("配置不存在"))),
+                fetchSetting("features").defaultIfEmpty(objectMapper.createObjectNode()),
                 fetchSetting("globe3d").defaultIfEmpty(objectMapper.createObjectNode()),
                 fetchSetting("tianditu").defaultIfEmpty(objectMapper.createObjectNode()),
                 fetchSetting("ticket").defaultIfEmpty(objectMapper.createObjectNode()),
@@ -49,12 +50,13 @@ public class FootprintConfigServiceImpl implements FootprintConfigService {
             )
             .flatMap(tuple -> {
                 JsonNode base = tuple.getT1();
+                JsonNode features = tuple.getT2();
                 // globe3d 同时也是 2.9.18 及更早版本所有 3D 相关配置的遗留存放位置
-                JsonNode legacy = tuple.getT2();
-                JsonNode tianditu = tuple.getT3();
-                JsonNode ticket = tuple.getT4();
-                JsonNode cityWall = tuple.getT5();
-                JsonNode image = tuple.getT6();
+                JsonNode legacy = tuple.getT3();
+                JsonNode tianditu = tuple.getT4();
+                JsonNode ticket = tuple.getT5();
+                JsonNode cityWall = tuple.getT6();
+                JsonNode image = tuple.getT7();
 
                 return Mono.zip(
                     getSecretValue(base.path("gaoDeKeySecretName").asText()),
@@ -81,6 +83,16 @@ public class FootprintConfigServiceImpl implements FootprintConfigService {
                     .photoWallPageSize(clampPhotoWallPageSize(
                         base.path("photoWallPageSize").asInt(6)))
                     .photoWallStyle(base.path("photoWallStyle").asText("original"))
+
+                    .enableCityWall(features.path("enableCityWall").asBoolean(true))
+                    .enableFootprintGroups(
+                        features.path("enableFootprintGroups").asBoolean(true))
+                    .enableMemoryShelf(
+                        features.path("enableMemoryShelf").asBoolean(true))
+                    .enableTicketGallery(
+                        features.path("enableTicketGallery").asBoolean(true))
+                    .enableGuestbook(
+                        features.path("enableGuestbook").asBoolean(true))
 
                     .globeTitle(legacy.path("globeTitle").asText("旅行记忆"))
                     .globeDesc(legacy.path("globeDesc").asText(""))

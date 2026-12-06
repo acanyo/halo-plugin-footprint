@@ -15,6 +15,7 @@ import {
     activateAllCityCards,
     activateProvinceCards
 } from './province-cards.js';
+import { featureEntryEnabled } from '../../shared/feature-flags.js';
 
 let deps = null;
 
@@ -492,7 +493,7 @@ function renderCityView() {
     cityViewTitle.setAttribute('aria-label', '切换城市，当前为' + city.city);
     cityViewStats.textContent = fps.length + ' 次到访，' + photoCount + ' 张照片';
     // 这座城市有票根时，给一个键盘也能到达的入口（卡片上的徽章只能鼠标点）
-    if (cityViewTickets) {
+    if (cityViewTickets && featureEntryEnabled('enableTicketGallery')) {
         const ticketCount = fps.reduce((n, fp) => n + (ticketImageUrl(fp.ticketImage) ? 1 : 0), 0);
         cityViewTickets.hidden = !ticketCount;
         cityViewTickets.setAttribute('aria-label',

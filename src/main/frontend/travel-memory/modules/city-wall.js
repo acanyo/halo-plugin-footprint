@@ -12,6 +12,7 @@
 import { stopCityWallWarmQueue, startCityWallWarmQueue } from './city-wall-prewarm.js';
 import { ticketImageUrl } from './ticket-gallery.js';
 import { lightbox } from './lightbox.js';
+import { featureEntryEnabled } from '../../shared/feature-flags.js';
 
 let deps = null;
 
@@ -54,7 +55,8 @@ const CITY_WALL_PATH = '/footprints?view=city';
 let cityWallProvinceFilterName = '';
 
 function cityWallViewRequested() {
-    return new URLSearchParams(window.location.search).get('view') ===
+    return featureEntryEnabled('enableCityWall') &&
+        new URLSearchParams(window.location.search).get('view') ===
         CITY_WALL_VIEW;
 }
 
@@ -304,7 +306,9 @@ function startCityCardCarousel(card) {
 export function cityWallCardData(ci) {
     const fps = deps.cityViewItems(ci);
     const photos = fps.reduce((n, fp) => n + deps.cityWallImages(fp).length, 0);
-    const tickets = fps.reduce((n, fp) => n + (ticketImageUrl(fp.ticketImage) ? 1 : 0), 0);
+    const tickets = featureEntryEnabled('enableTicketGallery')
+        ? fps.reduce((n, fp) => n + (ticketImageUrl(fp.ticketImage) ? 1 : 0), 0)
+        : 0;
     const latest = fps.map(fp => fp.createTime).filter(Boolean).sort().pop() || '';
     // 封面/轮播预览：按最近足迹顺序，从足迹相册中取最多 3 张不重复照片；
     // 单足迹但相册有很多照片的城市也能获得轮播效果；都没有图片时卡片显示首字占位
@@ -513,6 +517,7 @@ export function renderCityWall() {
 }
 
 export function openCityWall(syncHistory = true) {
+    if (!featureEntryEnabled('enableCityWall')) return;
     if (!cityWall || cityWall.classList.contains('show')) return;
     if (syncHistory === true) pushCityWallView();
     // 卡片墙背景不透明，暂停地球渲染，避免其满帧率渲染抢走滚动所需资源

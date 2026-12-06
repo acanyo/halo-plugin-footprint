@@ -1,5 +1,6 @@
 package cc.lik.footprint;
 
+import cc.lik.footprint.dto.BaseConfig;
 import lombok.RequiredArgsConstructor;
 import org.pf4j.PluginWrapper;
 import org.springframework.stereotype.Component;
@@ -73,6 +74,10 @@ public class FootprintHeadProcessor implements TemplateHeadProcessor {
             """, properties);
         model.add(modelFactory.createText(globeScript));
 
+        if (!memoryShelfEnabled(context)) {
+            return Mono.empty();
+        }
+
         // 「世界这本书」书架。
         //
         // three.js 走 **ES module** 加载（不再是 UMD）：importmap 把裸标识符 three 指到
@@ -106,6 +111,14 @@ public class FootprintHeadProcessor implements TemplateHeadProcessor {
             """, properties);
         model.add(modelFactory.createText(bookshelfScript));
         return Mono.empty();
+    }
+
+    private boolean memoryShelfEnabled(ITemplateContext context) {
+        Object settings = context.getVariable("settings");
+        if (settings instanceof BaseConfig config) {
+            return !Boolean.FALSE.equals(config.getEnableMemoryShelf());
+        }
+        return true;
     }
 
     /**

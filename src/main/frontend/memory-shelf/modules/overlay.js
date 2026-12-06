@@ -16,6 +16,7 @@ import { backToChapters, turnAlbum, stepPhoto, hidePhoto, photoOpen } from './al
 import { book } from './book-rig.js';
 import { bookSpreads } from './book-open.js';
 import { turnToPage, turnBookPage, exitBookMode, beginClose } from './page-turn.js';
+import { featureEntryEnabled } from '../../shared/feature-flags.js';
 
 // ---------------- 开关与键盘 ----------------
 
@@ -76,6 +77,7 @@ var lastFocus = null;
 
 export function open() {
     if (!els.root || els.root.classList.contains('show')) return;
+    if (!featureEntryEnabled('enableMemoryShelf')) return;
     if (!enabled()) return;
     var d = api();
     if (!d) {
@@ -261,7 +263,7 @@ export function onKeydown(event) {
 
 // 入口只在桌面端出现（决策 13）：非触摸 + 宽度 >= 821
 export function syncEntry() {
-    var on = enabled();
+    var on = enabled() && featureEntryEnabled('enableMemoryShelf');
     if (els.btn) els.btn.hidden = !on;
     if (!on && els.root && els.root.classList.contains('show')) close();
 }
@@ -271,7 +273,8 @@ export function syncEntry() {
 // 关闭时替换回不带参数的地址，浏览器前进/后退也能来回切。
 export function isBooksView() {
     try {
-        return new URLSearchParams(window.location.search).get('view') === 'books';
+        return featureEntryEnabled('enableMemoryShelf') &&
+            new URLSearchParams(window.location.search).get('view') === 'books';
     } catch (e) {
         return false;
     }
@@ -297,6 +300,7 @@ function syncShelfUrl(open) {
 // 书架要等足迹数据到位才有内容，所以优先等 travel-memory.js 派发的
 // footprints:loaded；万一那个事件已经错过了，再兜一次定时。
 export function initDeepLink() {
+    if (!featureEntryEnabled('enableMemoryShelf')) return;
     if (!isBooksView()) return;
     var go = function () {
         if (els.root && !els.root.classList.contains('show')) open();

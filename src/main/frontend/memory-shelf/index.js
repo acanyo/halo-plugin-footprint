@@ -24,6 +24,7 @@ import { setActive } from './modules/shelf-interaction.js';
 import { open, close, onKeydown, syncEntry, isBooksView, initDeepLink } from './modules/overlay.js';
 import { bindAudioControls } from './modules/audio.js';
 import { applyAccentToDocument } from '../shared/accent.js';
+import { featureEntryEnabled } from '../shared/feature-flags.js';
 
 function init() {
     els.root = $('memoryShelf');
@@ -80,7 +81,7 @@ function init() {
     });
 
     syncEntry();
-    if (enabled()) preheat();
+    if (enabled() && featureEntryEnabled('enableMemoryShelf')) preheat();
     initDeepLink();
 }
 

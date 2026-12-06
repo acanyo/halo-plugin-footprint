@@ -6,8 +6,8 @@ import reactor.core.publisher.Mono;
 /**
  * 前台与模板所需的插件配置。
  *
- * <p>配置在 settings.yaml 里分成 base / globe3d / tianditu / ticket / cityWall /
- * imageProcess 六组，但使用方只关心「一份完整的 BaseConfig」。这里负责把六组拼起来，
+ * <p>配置在 settings.yaml 里分成 base / features / globe3d / tianditu / ticket /
+ * cityWall / imageProcess 七组，但使用方只关心「一份完整的 BaseConfig」。这里负责把七组拼起来，
  * 并把改存 Secret 的几项 Key 解析成明文。</p>
  */
 public interface FootprintConfigService {

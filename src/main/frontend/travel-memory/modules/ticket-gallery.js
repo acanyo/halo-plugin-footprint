@@ -140,6 +140,7 @@ import {
     setupTicketLetter,
     shareTicketLetter
 } from './ticket-letter.js';
+import { featureEntryEnabled } from '../../shared/feature-flags.js';
 
 // 对外接口：拆分前都由本文件导出，其它模块仍从这里 import
 export { ticketImageUrl, ticketDate } from './ticket-format.js';
@@ -248,6 +249,7 @@ function restoreTicketUnderlay() {
 }
 
 export function openTicketGalleryForCity(ci) {
+    if (!ticketGalleryEntryEnabled()) return;
     const city = deps.cityList()[ci];
     if (!city || !city.key) return;
     setTicketCityFilter(city.key, city.city);
@@ -329,7 +331,8 @@ function setTicketViewMode(mode) {
 // 通过 /footprints?view=tickets 查询参数可直接进入票根页；
 // 打开/关闭时同步地址，浏览器前进/后退也能切换。
 export function isTicketsView() {
-    return new URLSearchParams(window.location.search).get('view') === 'tickets';
+    return ticketGalleryEntryEnabled() &&
+        new URLSearchParams(window.location.search).get('view') === 'tickets';
 }
 // 触屏设备上自动聚焦会触发 :focus-visible 描边，让“返回地球”看起来多了一圈边框；
 // 因此只在非触屏（键盘/鼠标）环境自动回焦，触屏交给用户自然操作。
@@ -343,6 +346,7 @@ function focusTicketGalleryControl() {
 export function setTicketView(open, targetIndex, startRotation) {
     if (!ticketGallery) return;
     if (open) {
+        if (!ticketGalleryEntryEnabled()) return;
         // 票根页只属于 3D 地球：2D 下进来（直接访问、前进后退等）先切回 3D 再开
         deps.forceGlobeForTickets();
         if (getTicketViewMode() !== 'archive') {
@@ -468,6 +472,7 @@ function closeTicketLightbox(returnFocus = true) {
  * 必须在 setupTicketGallery 之后调用一次。
  */
 export function initTicketGallery() {
+    if (!ticketGalleryEntryEnabled()) return;
     setTicketStripMode(!!((deps.footprintCfg() || {}).ticketGalleryStyle === 'strip'));
     ticketGalleryBtn.addEventListener('click', () => setTicketView(true));
     ticketGalleryBack.addEventListener('click', () => setTicketView(false));
@@ -625,4 +630,8 @@ export function initTicketGallery() {
         }, { once: true });
     }
 
+}
+
+function ticketGalleryEntryEnabled() {
+    return featureEntryEnabled('enableTicketGallery');
 }
