@@ -45,13 +45,19 @@ export function planProvinceEntrance(items, allMode, cityCenterOf) {
         centerX /= counted;
         centerY /= counted;
     }
-    const ordered = items.slice().sort((a, b) => provinceEntranceKey(a, centerX, centerY, allMode, cityCenterOf) -
-        provinceEntranceKey(b, centerX, centerY, allMode, cityCenterOf));
-    ordered.forEach((item, index) => {
-        item.staggerDelay = index * step;
-        item.lineDelay = item.staggerDelay;
-        item.cardDelay = item.staggerDelay;
-    });
+    // 先装饰再排序：全部城市模式原本在比较器里反复计算城市中心，
+    // 卡片多时会产生大量重复取值。
+    items
+        .map(item => ({
+            item,
+            key: provinceEntranceKey(item, centerX, centerY, allMode, cityCenterOf)
+        }))
+        .sort((a, b) => a.key - b.key)
+        .forEach(({ item }, index) => {
+            item.staggerDelay = index * step;
+            item.lineDelay = item.staggerDelay;
+            item.cardDelay = item.staggerDelay;
+        });
     let total = 0;
     items.forEach(item => {
         total = Math.max(total,

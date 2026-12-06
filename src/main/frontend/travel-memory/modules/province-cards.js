@@ -75,6 +75,7 @@ let deps = null;
  * @param d.reduceMotion               () => boolean
  * @param d.applyCityFillHighlight / d.cityFillAdcodeOf / d.cityCenter
  * @param d.cityPhotoItems / d.cityViewItems / d.enqueueCardCover / d.renderCardCover
+ * @param d.cityCardImageUrl           封面缩略 URL
  * @param d.formatCityDate / d.showCityCard / d.hideCityCard / d.hideMarkerCard
  * @param d.openCityView / d.pauseAutoRotate / d.resumeAutoRotate
  * @param d.refreshMarkerColors / d.setMarkerFocus
@@ -101,6 +102,7 @@ let provinceRestorePending = null;  // 从城市相册返回后要恢复的省�
 let provinceFocusItem = null;       // 当前被悬停/聚焦的卡片（对应连线整条拉满）
 let provinceEntranceUntil = 0;      // 入场动画结束时间戳：期间锁住重排（transform 与 dash 都怕被改写）
 let provinceCardsToken = 0;         // 打开 / 关闭的世代号：退场动画的收尾不能被新的一组误清
+let provinceCoverLoadTimer = null;  // 封面延后到入场结束后再开始解码
 let provinceHintShown = false;      // 本次会话是否已经提示过"省份可以点"
 let provinceHintTimer = null;
 
@@ -299,7 +301,19 @@ function activateCityCards(config) {
         focusedMarker: deps.focusedMarker,
         isActive: () => provinceCardsActive
     });
-    startProvinceCoverLoads(provinceCardsItems); // 封面按入场顺序排队（并发限流）
+    // 卡片首字和布局先出现；等入场动画结束再解码封面，避免二十多张大图
+    // 与首帧同时争抢主线程和 GPU 解码资源。
+    if (provinceCoverLoadTimer) {
+        clearTimeout(provinceCoverLoadTimer);
+        provinceCoverLoadTimer = null;
+    }
+    const coverToken = provinceCardsToken;
+    const coverItems = provinceCardsItems;
+    provinceCoverLoadTimer = window.setTimeout(() => {
+        provinceCoverLoadTimer = null;
+        if (coverToken !== provinceCardsToken || !provinceCardsActive) return;
+        startProvinceCoverLoads(coverItems);
+    }, deps.reduceMotion() ? 0 : entranceMs);
     syncProvinceAllBtn();
     return true;
 }
@@ -363,6 +377,10 @@ function allCitiesLabelWorld() {
 export function closeProvinceCards() {
     cancelAllCityFlight();   // 收起整组时，还没落地的"自动缩放"也要停掉
     if (!provinceCardsActive && !provinceCardsItems.length) return;
+    if (provinceCoverLoadTimer) {
+        clearTimeout(provinceCoverLoadTimer);
+        provinceCoverLoadTimer = null;
+    }
     cancelProvinceCardClick();   // 收起时顺带取消还没落地的单/双击判定
     // 退场动画要用到这批元素，先留个副本；世代号保证收尾不会清掉"期间新开的一组"
     const exiting = provinceCardsItems.slice();
@@ -474,7 +492,7 @@ function provinceCardViewModel(ci) {
         name: city.city || '未命名城市',
         count: fps.length,
         photos: photos.length,
-        cover: photos.length ? photos[0].url : '',
+        cover: photos.length ? deps.cityCardImageUrl(photos[0].url) : '',
         latest: latest ? deps.formatCityDate(latest).replace(/\s*\/\s*/, '.') : ''
     };
 }
@@ -484,14 +502,21 @@ function buildProvinceCardDom(cities) {
     if (!els.layer || !els.svg) return;
     els.layer.innerHTML = '';
     els.svg.innerHTML = '';
+    // 全部城市可能一次创建二十多张卡片和几十个 SVG 节点。先写进离屏 fragment，
+    // 最后各挂载一次，避免每增加一张卡都让浏览器重新检查整套实时 DOM。
+    const layerFragment = document.createDocumentFragment();
+    const svgFragment = document.createDocumentFragment();
     const defs = document.createElementNS(SVG_NS, 'defs');
-    els.svg.appendChild(defs);
+    svgFragment.appendChild(defs);
+    const fragmentEls = { layer: layerFragment, svg: svgFragment };
 
     provinceCardsItems = cities.map((ci, index) => {
         const view = provinceCardViewModel(ci);
 
         // 卡片本体与连线节点（见 province-card-dom.js），这里只把它们组装成卡片项并接上交互
-        const nodes = createProvinceCardNodes(view, index, els, defs, deps.renderCardCover);
+        const nodes = createProvinceCardNodes(
+            view, index, fragmentEls, defs, deps.renderCardCover
+        );
         const el = nodes.el;
 
         const item = {
@@ -525,6 +550,8 @@ function buildProvinceCardDom(cities) {
         // 这里不加 .show：卡片要保持不可见，等布局算出落点后由入场动画统一放飞
         return item;
     });
+    els.layer.appendChild(layerFragment);
+    els.svg.appendChild(svgFragment);
 }
 
 // 悬停 / 键盘聚焦某张卡片：自己的连线拉满、其余连线压暗（对比才是重点），

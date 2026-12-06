@@ -497,6 +497,7 @@ setInsightDeps({ footprints: () => FOOTPRINTS, cityList: () => cityListSnapshot(
         cityCenter,
         cityPhotoItems,
         cityViewItems,
+        cityCardImageUrl,
         enqueueCardCover,
         renderCardCover,
         formatCityDate,

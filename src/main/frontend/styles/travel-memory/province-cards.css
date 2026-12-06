@@ -138,23 +138,22 @@
             width: 244px;
             padding: 6px;
             border-radius: 18px;
-            background: rgba(255, 255, 255, 0.86);
-            -webkit-backdrop-filter: blur(var(--fp-blur)) saturate(1.4);
-            backdrop-filter: blur(var(--fp-blur)) saturate(1.4);
+            /* 二十多张卡片同时首次合成时，逐卡 backdrop blur 的 GPU 成本很高；
+               改用高不透明度底色，视觉上仍是白玻璃，但不再为每张卡创建模糊图层。 */
+            background: rgba(255, 255, 255, 0.92);
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.1);
             color: var(--fp-ink);
             font-family: var(--fp-font-text);
             cursor: pointer;
             pointer-events: auto;
+            contain: layout paint style;
             touch-action: none;
             user-select: none;
             -webkit-user-select: none;
             opacity: 0;
-            transition: opacity var(--fp-dur) var(--fp-ease), filter var(--fp-dur) var(--fp-ease), box-shadow var(--fp-dur) var(--fp-ease);
+            transition: opacity var(--fp-dur) var(--fp-ease), box-shadow var(--fp-dur) var(--fp-ease);
         }
         .prop-city-card.show { opacity: 1; }
-        /* 入场起点带一点模糊：.show 与终点位置同一帧加上，飞行过渡里一起去模糊 */
-        .prop-city-card:not(.show) { filter: blur(6px); }
         /* 入场飞行态：只有展开那一小段时间启用 transform 过渡。
            常驻的话，相机转动时的逐帧重排会被过渡拖成"追着跑"，拖拽也会发黏。 */
         .prop-city-card.is-flying {
@@ -164,7 +163,6 @@
             /* 时长与 province-card-entrance.js 的 PROVINCE_CARD_FLY_MS 一致 */
             transition: transform 240ms var(--fp-ease),
                         opacity 240ms var(--fp-ease),
-                        filter 240ms var(--fp-ease),
                         box-shadow var(--fp-dur) var(--fp-ease);
         }
         .prop-city-card.is-hidden {
@@ -280,7 +278,6 @@
             .prop-leader-base,
             .prop-leader-group,
             .prop-leader-dot { transition: none; }
-            .prop-city-card:not(.show) { filter: none; }
             #provinceHint { filter: none; transform: translateX(-50%); }
             .card-cover-photo { transition: none; }
         }
