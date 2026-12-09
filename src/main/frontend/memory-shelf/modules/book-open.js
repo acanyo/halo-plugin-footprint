@@ -25,6 +25,7 @@ import {
 } from './book-rig.js';
 import { pageTextureFor, blankPageTexture, repaintTexture } from './page-paint.js';
 import { bookPageSpecs } from './page-specs.js';
+import { buildSpreadBreadcrumb } from './book-crumbs.js';
 
 // ---------------- 进入 / 翻页 / 退出 ----------------
 
@@ -417,51 +418,27 @@ function syncSpreadCityCrumb() {
     // 城市在右页），所以两侧都要看。
     var left = pages[state.bookSpread * 2];
     var right = pages[1 + state.bookSpread * 2];
-    // 跨页的两页可能属于不同层级：左边是上一座城市的最后一页、右边是新城市的
-    // 扉页时，面包屑**跟右页走** —— 那是这次翻页刚到达、接下来要读的内容，
-    // 而左页自己带着书眉（省名/城市名），信息不会丢。
-    // ⚠️ city / spotName / cityPage 必须取自**同一页**，否则会出现
-    // "城市已经是新的、足迹点还挂着上一座城的"这种错位。
-    var main = right || left;
-    var city = main && main.city;
-    // 足迹点进面包屑的判据用 spec.spotName：点在它自己的**照片页**上也带着
-    // 这个名字（只认 kind==='spot' 的话，一翻到照片页名字就会消失、来回翻一直抖）。
-    var spotName = (main && main.spotName) || '';
-    var cityPage = main && main.cityPage;
-    // 用户要求：点省那段回到**目录页**（不是城市章节页），所以用 tocPage
-    var tocPage = (left && left.tocPage !== undefined)
-        ? left.tocPage : (right && right.tocPage);
     var province = state.province;
     if (!province) return;
-    // 省那段也走"翻页过去"（和城市段一致）；拿不到页码时才退回原来的层级返回
-    var crumb = [{ label: '世界这本书', to: 'shelf' }];
-    crumb.push(tocPage !== undefined
-        ? { label: province.name, to: 'page', page: tocPage, tag: '目录' }
-        : { label: province.name, to: 'chapters' });
-    if (city && city.name) {
-        // 城市那段可点：直接翻到这座城市的扉页
-        crumb.push(cityPage !== undefined && cityPage !== state.bookSpread * 2
-            ? { label: city.name, to: 'page', page: cityPage, tag: '旅行相册' }
-            : { label: city.name });
-    }
-    if (spotName) crumb.push({ label: spotName, tag: '足迹点' });
-    else if (crumb.length && crumb[crumb.length - 1].to) {
-        // 当前这一段（省或市）补上层级后缀，一眼看出深度
-        var last = crumb[crumb.length - 1];
-        crumb[crumb.length - 1] = { label: last.label, tag: last.tag };
-    }
-    state.city = city || null;
-    // 标题就是当前这页说的地方；层级已经写在面包屑里，不用再拼后缀
-    var titleText = spotName || (city && city.name) || province.name;
+
+    var path = buildSpreadBreadcrumb({
+        left: left,
+        right: right,
+        province: province,
+        spreadIndex: state.bookSpread
+    });
+    state.city = path.city;
     // ⚠️ 副标题**不能传空串**：<p> 没有内容就不生成行盒，高度从 18px 掉到 0，
     // 顶栏随之变矮，下面的画布/书本跟着重排 —— 用户看到的就是"翻页时提示突然
     // 消失、屏幕突然变大"。这里按当前层级给对应的引导语（本来副标题就是这个用途）。
-    var introText = spotName
+    var introText = path.spotName
         ? '左右翻页看这个足迹点的照片；点上面的城市名可以跳回这座城。'
-        : (city && city.name
+        : (path.city && path.city.name
             ? '左右翻页看照片；点上面的「' + province.name + '」回到目录。'
-            : '点右页的城市条目，翻开它的旅行相册。');
-    setHeader(titleText, introText, crumb);
+            : (path.isColophon
+                ? '这是本书的尾页；点上面的「' + province.name + '」回到目录。'
+                : '点右页的城市条目，翻开它的旅行相册。'));
+    setHeader(path.titleText, introText, path.crumb);
 }
 
 

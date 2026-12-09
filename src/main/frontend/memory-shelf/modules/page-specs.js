@@ -214,7 +214,7 @@ export function bookPageSpecs(book) {
     pages.push({
         kind: 'colophon',
         headline: book.cityCount + ' 座城市，' + book.photoCount + ' 张照片',
-        lines: ['《' + book.name + '》', todayCn() + '整理'],
+        lines: colophonLines('《' + book.name + '》', book.latestTime),
         headLeft: book.name, headRight: book.name
     });
     return finishPageSpecs(fillTocPageNumbers(pages, cityBlocks), chaptersPage, tocPage);
@@ -257,9 +257,7 @@ export function albumPageSpecs(book, city) {
     pages.push({
         kind: 'colophon',
         headline: photos.length + ' 张照片',
-        lines: ['《' + city.name + '》旅行相册',
-            rangeText ? '记录于 ' + rangeText : '',
-            todayCn() + '整理'].filter(Boolean),
+        lines: colophonLines('《' + city.name + '》旅行相册', city.latestTime),
         headLeft: book.name, headRight: city.name
     });
     return finishPageSpecs(pages);
@@ -306,9 +304,12 @@ function finishPageSpecs(pages, chaptersPage, tocPage) {
     return pages;
 }
 
-// 尾页那行「整理时间」照书里的日期口径写法（2026 年 9 月 28 日），
-// 不用 2026.09.28 —— 那个点号看着像文件名，不像一本书的末页
-function todayCn() {
-    var d = new Date();
-    return d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
+// 尾页以最新一条足迹的访问时间为记录终点，不再使用当天生成时间。
+export function colophonLines(title, latestTime) {
+    var latestMonth = formatMonth(latestTime);
+    return [
+        title,
+        latestMonth ? '记录至 ' + latestMonth : '',
+        '旅途未完，下一页仍在远方。'
+    ].filter(Boolean);
 }
