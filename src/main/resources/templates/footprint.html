@@ -386,7 +386,12 @@
                         class="preview-switch preview-switch-prev" type="button"
                         aria-label="上一张照片" hidden>‹</button>
                 <figure>
-                    <img id="previewImage" alt="">
+                    <div class="preview-image-stage">
+                        <canvas id="previewThumbCanvas"
+                                class="preview-thumb-image"
+                                aria-hidden="true"></canvas>
+                        <img id="previewImage" alt="">
+                    </div>
                     <figcaption>
                         <strong id="previewTitle"></strong>
                         <span id="previewMeta"></span>

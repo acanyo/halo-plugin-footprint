@@ -7,6 +7,14 @@ import { cityTitleAttachmentCost } from './modules/city-title-layout.js';
 import {
     shouldRevealFootprintLabels
 } from './modules/group-label-visibility.js';
+import {
+    isWallInteractionLocked,
+    yearTransitionDelay
+} from './year-transition.js';
+import {
+    PREVIEW_WHEEL_COOLDOWN_MS,
+    previewWheelDirection
+} from './preview-wheel.js';
 
 (async () => {
     'use strict';
@@ -231,6 +239,9 @@ import {
     const immersiveExitBtn = document.getElementById('immersiveExitBtn');
     const preview = document.getElementById('photoPreview');
     const previewFigure = preview.querySelector('figure');
+    const previewImageStage = preview.querySelector('.preview-image-stage');
+    const previewThumbCanvas = document.getElementById('previewThumbCanvas');
+    const previewThumbCtx = previewThumbCanvas.getContext('2d');
     const previewImage = document.getElementById('previewImage');
     const previewTitle = document.getElementById('previewTitle');
     const previewMeta = document.getElementById('previewMeta');
@@ -279,6 +290,7 @@ import {
 
     function completeLoadingState() {
         if (!sceneReady || !firstFrameDrawn || imagesLoading() ||
+            yearTransitionPending ||
             loadingState.classList.contains('is-hidden')) {
             return;
         }
@@ -522,6 +534,8 @@ import {
     let initialFitPending = true;
     let initialFitFrame = 0;
     let yearTransitionPending = false;
+    let yearTransitionStartedAt = 0;
+    let yearTransitionTimer = 0;
     let cameraBeforeImmersive = null;
     let immersiveExitTimer = 0;
     let loadingFinished = false;
@@ -530,7 +544,9 @@ import {
     let previewSession = 0;
     let previewOpenComplete = false;
     let previewImageReady = false;
+    let previewWheelAt = 0;
     let previewTransitionAnimation = null;
+    const previewPreloadPool = new Map();
 
     function theme() {
         return THEMES[state.theme] || THEMES.paper;
@@ -786,8 +802,7 @@ import {
         const next = year === 'all' ? 'all' : String(year || '');
         if (!next || next === activeYear) return;
         activeYear = next;
-        yearTransitionPending = true;
-        root.classList.add('is-year-switching');
+        beginYearTransition();
         updateYearControl();
         stopPendingImageLoads();
         imageItems.forEach(item => item.groups.clear());
@@ -4805,7 +4820,7 @@ import {
         tooSmallNotice.hidden = width >= 1280 && height >= 720;
         if (state.previewPhoto) {
             previewFigure.style.width = '';
-            window.requestAnimationFrame(fitPreviewFrameToImage);
+            window.requestAnimationFrame(fitPreviewStage);
         }
         dirty = true;
         scheduleDraw();
@@ -7652,7 +7667,7 @@ import {
         return Number.isFinite(aspect) && aspect > 0 ? aspect : 4 / 3;
     }
 
-    function fitPreviewFrameToImage() {
+    function fitPreviewStage() {
         if (!state.previewPhoto) return;
         const figureStyle = window.getComputedStyle(previewFigure);
         const horizontalPadding =
@@ -7661,42 +7676,72 @@ import {
         const verticalPadding =
             parseFloat(figureStyle.paddingTop || '0') +
             parseFloat(figureStyle.paddingBottom || '0');
-        const aspect = previewPhotoAspect(state.previewPhoto);
         const maxFigureWidth = Math.max(180,
             Math.min(1120, viewport.width * 0.88));
-        const maxImageWidth = Math.max(160,
-            maxFigureWidth - horizontalPadding);
-        const maxImageHeight = Math.max(160, viewport.height - 220);
         const maxFigureHeight = Math.max(240, viewport.height - 140);
-        let width = Math.min(maxImageWidth, maxImageHeight * aspect);
-        let height = width / aspect;
-        for (let pass = 0; pass < 2; pass++) {
-            previewImage.style.width =
-                Math.ceil(width * 100) / 100 + 'px';
-            previewImage.style.height =
-                Math.ceil(height * 100) / 100 + 'px';
-            previewFigure.style.width =
-                Math.ceil((width + horizontalPadding) * 100) /
-                100 + 'px';
-            const captionHeight =
-                previewFigure.querySelector('figcaption')
-                    .getBoundingClientRect().height;
-            const availableImageHeight = Math.max(120, Math.min(
-                maxImageHeight,
-                maxFigureHeight - verticalPadding - captionHeight - 6
-            ));
-            if (height <= availableImageHeight) break;
-            height = availableImageHeight;
-            width = height * aspect;
+        const captionHeight =
+            previewFigure.querySelector('figcaption')
+                .getBoundingClientRect().height;
+        const maxStageWidth = Math.max(160,
+            maxFigureWidth - horizontalPadding);
+        const maxStageHeight = Math.max(160, Math.min(
+            viewport.height - 220,
+            maxFigureHeight - verticalPadding - captionHeight - 6
+        ));
+        const aspect = previewPhotoAspect(state.previewPhoto);
+        let stageWidth = maxStageWidth;
+        let stageHeight = stageWidth / aspect;
+        if (stageHeight > maxStageHeight) {
+            stageHeight = maxStageHeight;
+            stageWidth = stageHeight * aspect;
         }
-        previewImage.style.aspectRatio = String(aspect);
+        previewImageStage.style.width =
+            Math.ceil(stageWidth * 100) / 100 + 'px';
+        previewImageStage.style.height =
+            Math.ceil(stageHeight * 100) / 100 + 'px';
+        previewFigure.style.width =
+            Math.ceil((stageWidth + horizontalPadding) * 100) /
+            100 + 'px';
+        previewImage.style.width = '';
+        previewImage.style.height = '';
+        previewImage.style.aspectRatio = '';
+    }
+
+    function paintPreviewThumbnail(rectangle) {
+        const sprite = rectangle && rectangle.item &&
+            rectangle.item.sprite;
+        if (!sprite || !sprite.width || !sprite.height) {
+            previewThumbCanvas.hidden = true;
+            return;
+        }
+        if (previewThumbCanvas.width !== sprite.width) {
+            previewThumbCanvas.width = sprite.width;
+        }
+        if (previewThumbCanvas.height !== sprite.height) {
+            previewThumbCanvas.height = sprite.height;
+        }
+        previewThumbCtx.clearRect(
+            0,
+            0,
+            previewThumbCanvas.width,
+            previewThumbCanvas.height
+        );
+        previewThumbCtx.drawImage(
+            sprite,
+            0,
+            0,
+            previewThumbCanvas.width,
+            previewThumbCanvas.height
+        );
+        previewThumbCanvas.hidden = false;
     }
 
     function renderPreviewPhoto(rectangle) {
         state.previewPhoto = rectangle;
         previewImageReady = false;
         previewImage.classList.remove('is-ready');
-        previewFigure.style.width = '';
+        // 墙上的缩略图已经解码到内存，直接画出来可立即响应切换。
+        paintPreviewThumbnail(rectangle);
         previewImage.alt =
             state.previewGroup.city + '，' + rectangle.footprint;
         previewTitle.textContent = rectangle.footprint;
@@ -7722,8 +7767,38 @@ import {
         previewNextBtn.hidden = !hasSequence;
         previewPrevBtn.disabled = false;
         previewNextBtn.disabled = false;
-        fitPreviewFrameToImage();
+        fitPreviewStage();
         previewImage.src = rectangle.item.url;
+    }
+
+    function preloadPreviewPhotoAt(index) {
+        const count = state.previewPhotos.length;
+        if (count < 2) return;
+        const rectangle = state.previewPhotos[(index + count) % count];
+        const url = rectangle && rectangle.item && rectangle.item.url;
+        if (!url || previewPreloadPool.has(url)) return;
+        const image = new Image();
+        image.decoding = 'async';
+        image.src = url;
+        previewPreloadPool.set(url, image);
+        while (previewPreloadPool.size > 6) {
+            const oldest = previewPreloadPool.keys().next().value;
+            const oldestImage = previewPreloadPool.get(oldest);
+            if (oldestImage) oldestImage.src = '';
+            previewPreloadPool.delete(oldest);
+        }
+    }
+
+    function preloadPreviewNeighbors() {
+        preloadPreviewPhotoAt(state.previewIndex - 1);
+        preloadPreviewPhotoAt(state.previewIndex + 1);
+    }
+
+    function clearPreviewPreloads() {
+        previewPreloadPool.forEach(image => {
+            image.src = '';
+        });
+        previewPreloadPool.clear();
     }
 
     function previewScreenRect(rectangle) {
@@ -7743,12 +7818,19 @@ import {
     }
 
     function previewImageScreenRect() {
-        const rect = previewImage.getBoundingClientRect();
+        const rect = previewImageStage.getBoundingClientRect();
+        const aspect = previewPhotoAspect(state.previewPhoto);
+        let width = Math.max(1, rect.width);
+        let height = width / aspect;
+        if (height > rect.height) {
+            height = Math.max(1, rect.height);
+            width = height * aspect;
+        }
         return {
-            left: rect.left,
-            top: rect.top,
-            width: Math.max(1, rect.width),
-            height: Math.max(1, rect.height),
+            left: rect.left + (rect.width - width) / 2,
+            top: rect.top + (rect.height - height) / 2,
+            width,
+            height,
             rotation: 0
         };
     }
@@ -7780,46 +7862,6 @@ import {
             previewTransitionCanvas.width,
             previewTransitionCanvas.height
         );
-        return true;
-    }
-
-    function paintCurrentPreviewSnapshot() {
-        if (!previewImageReady ||
-            !previewImage.naturalWidth ||
-            !previewImage.naturalHeight) {
-            return false;
-        }
-        stopPreviewTransition();
-        const maxSide = 1800;
-        const scale = Math.min(
-            1,
-            maxSide / previewImage.naturalWidth,
-            maxSide / previewImage.naturalHeight
-        );
-        previewTransitionCanvas.width = Math.max(
-            1,
-            Math.round(previewImage.naturalWidth * scale)
-        );
-        previewTransitionCanvas.height = Math.max(
-            1,
-            Math.round(previewImage.naturalHeight * scale)
-        );
-        previewTransitionCtx.clearRect(
-            0,
-            0,
-            previewTransitionCanvas.width,
-            previewTransitionCanvas.height
-        );
-        previewTransitionCtx.drawImage(
-            previewImage,
-            0,
-            0,
-            previewTransitionCanvas.width,
-            previewTransitionCanvas.height
-        );
-        placePreviewTransition(previewImageScreenRect());
-        previewTransitionCanvas.style.opacity = '1';
-        previewTransitionCanvas.classList.add('is-active');
         return true;
     }
 
@@ -7953,6 +7995,7 @@ import {
         const session = ++previewSession;
         previewOpenComplete = false;
         previewImageReady = false;
+        previewWheelAt = 0;
         state.previewGroup = group;
         state.previewPhotos = footprintPreviewPhotos(rectangle, group);
         state.previewIndex = Math.max(0, state.previewPhotos.indexOf(rectangle));
@@ -7964,7 +8007,6 @@ import {
         preview.classList.add('show', 'is-opening');
         preview.setAttribute('aria-hidden', 'false');
         renderPreviewPhoto(rectangle);
-        fitPreviewFrameToImage();
         const target = previewLayoutImageScreenRect();
         previewCloseBtn.focus();
         if (reduceMotion || !paintPreviewTransition(rectangle)) {
@@ -7982,6 +8024,8 @@ import {
     }
 
     function clearPreviewState() {
+        clearPreviewPreloads();
+        previewWheelAt = 0;
         state.previewPhoto = null;
         state.previewGroup = null;
         state.previewPhotos = [];
@@ -7994,7 +8038,16 @@ import {
         );
         preview.setAttribute('aria-hidden', 'true');
         previewImage.removeAttribute('src');
-        previewImage.classList.remove('is-ready', 'is-swapping');
+        previewThumbCanvas.hidden = true;
+        previewThumbCtx.clearRect(
+            0,
+            0,
+            previewThumbCanvas.width,
+            previewThumbCanvas.height
+        );
+        previewImage.classList.remove('is-ready');
+        previewImageStage.style.width = '';
+        previewImageStage.style.height = '';
         previewFigure.style.width = '';
         previewImage.style.width = '';
         previewImage.style.height = '';
@@ -8039,7 +8092,6 @@ import {
     function movePreview(direction) {
         if (!state.previewPhoto ||
             state.previewPhotos.length < 2 ||
-            !previewImageReady ||
             preview.classList.contains('is-opening') ||
             preview.classList.contains('is-closing')) {
             return;
@@ -8047,15 +8099,24 @@ import {
         const count = state.previewPhotos.length;
         state.previewIndex =
             (state.previewIndex + direction + count) % count;
-        paintCurrentPreviewSnapshot();
+        stopPreviewTransition();
         previewImageReady = false;
         previewImage.classList.remove('is-ready');
-        previewImage.classList.add('is-swapping');
         renderPreviewPhoto(state.previewPhotos[state.previewIndex]);
+        preloadPreviewNeighbors();
     }
 
     function onWheel(event) {
-        if (state.previewPhoto || exporting || interactionLocked()) {
+        if (state.previewPhoto) {
+            event.preventDefault();
+            const direction = previewWheelDirection(event.deltaY);
+            const now = performance.now();
+            if (!direction || now < previewWheelAt) return;
+            previewWheelAt = now + PREVIEW_WHEEL_COOLDOWN_MS;
+            movePreview(direction);
+            return;
+        }
+        if (exporting || interactionLocked()) {
             event.preventDefault();
             return;
         }
@@ -8150,7 +8211,7 @@ import {
 
     function updateLoadingState() {
         if (loadingFinished) {
-            updateInteractionLock(!sceneReady);
+            updateInteractionLock(interactionLocked());
             return;
         }
         const total = queuedImages;
@@ -8158,7 +8219,7 @@ import {
         const passive = sceneReady && loadPlanReady && firstFrameDrawn;
         loadingState.classList.toggle('is-passive', passive);
         canvas.classList.toggle('is-loading', !sceneReady);
-        updateInteractionLock(!sceneReady);
+        updateInteractionLock(interactionLocked());
         if (!total) {
             if (!sceneReady) {
                 setLoadingPhase(
@@ -8195,13 +8256,18 @@ import {
     }
 
     function interactionLocked() {
-        return !sceneReady;
+        return isWallInteractionLocked({
+            sceneReady,
+            loadingFinished,
+            yearTransitionPending
+        });
     }
 
     function updateInteractionLock(locked) {
         body.classList.toggle('is-scene-locked', locked);
         body.setAttribute('aria-busy', String(locked));
         canvas.setAttribute('aria-disabled', String(locked));
+        canvas.style.pointerEvents = locked ? 'none' : '';
         miniMapCanvas.setAttribute('aria-disabled', String(locked));
         miniMapCanvas.style.pointerEvents = locked ? 'none' : '';
         canvas.style.cursor = locked ? 'progress' : 'grab';
@@ -8404,7 +8470,7 @@ import {
             }, error.name === 'ExportCancelled' ? 700 : 2200);
         } finally {
             exporting = false;
-            updateInteractionLock(!sceneReady);
+            updateInteractionLock(interactionLocked());
             groups.forEach(group => {
                 group.spriteDirty = true;
             });
@@ -8522,6 +8588,7 @@ import {
             }
         });
         canvas.addEventListener('wheel', onWheel, { passive: false });
+        preview.addEventListener('wheel', onWheel, { passive: false });
         window.addEventListener('resize', resize);
         window.addEventListener('keydown', onKeyDown);
         wallYearTrigger.addEventListener('click', () => {
@@ -8598,11 +8665,24 @@ import {
         previewNextBtn.addEventListener('click', () => movePreview(1));
         previewImage.addEventListener('load', () => {
             if (!state.previewPhoto) return;
-            previewImage.classList.remove('is-swapping');
-            fitPreviewFrameToImage();
+            try {
+                const expected = new URL(
+                    state.previewPhoto.item.url,
+                    window.location.href
+                ).href;
+                if (previewImage.currentSrc !== expected) return;
+            } catch (error) {
+                return;
+            }
+            fitPreviewStage();
             previewImageReady = true;
             revealPreviewImage(previewSession);
-            window.requestAnimationFrame(fitPreviewFrameToImage);
+            preloadPreviewNeighbors();
+        });
+        previewImage.addEventListener('error', () => {
+            if (!state.previewPhoto) return;
+            previewImageReady = false;
+            previewImage.classList.remove('is-ready');
         });
         preview.addEventListener('click', event => {
             if (event.target === preview) closePreview();
@@ -8917,14 +8997,47 @@ import {
         });
     }
 
-    function finishYearTransition() {
-        if (!yearTransitionPending) return;
+    function beginYearTransition() {
+        if (yearTransitionTimer) {
+            window.clearTimeout(yearTransitionTimer);
+            yearTransitionTimer = 0;
+        }
+        yearTransitionPending = true;
+        yearTransitionStartedAt = performance.now();
+        root.classList.add('is-year-switching');
+        wallYearControl.setAttribute('aria-busy', 'true');
+    }
+
+    function cancelYearTransition() {
+        if (yearTransitionTimer) {
+            window.clearTimeout(yearTransitionTimer);
+            yearTransitionTimer = 0;
+        }
         yearTransitionPending = false;
-        window.requestAnimationFrame(() => {
-            window.requestAnimationFrame(() => {
-                root.classList.remove('is-year-switching');
-            });
-        });
+        root.classList.remove('is-year-switching');
+        wallYearControl.removeAttribute('aria-busy');
+    }
+
+    function finishYearTransition() {
+        if (!yearTransitionPending || yearTransitionTimer) return;
+        const delay = yearTransitionDelay(
+            yearTransitionStartedAt,
+            performance.now(),
+            reduceMotion
+        );
+        yearTransitionTimer = window.setTimeout(() => {
+            yearTransitionTimer = 0;
+            if (!yearTransitionPending) return;
+            if (!root.classList.contains('show')) {
+                cancelYearTransition();
+                return;
+            }
+            yearTransitionPending = false;
+            root.classList.remove('is-year-switching');
+            wallYearControl.removeAttribute('aria-busy');
+            completeLoadingState();
+            updateLoadingState();
+        }, delay);
     }
 
     function openTravelWall() {
@@ -8961,8 +9074,7 @@ import {
         initializationPromise = initializeTravelWall()
             .catch(error => {
                 loadingFinished = false;
-                yearTransitionPending = false;
-                root.classList.remove('is-year-switching');
+                cancelYearTransition();
                 root.classList.remove('is-preparing');
                 loadingState.classList.remove('is-hidden', 'is-passive');
                 loadingRetryBtn.hidden = false;
@@ -8999,6 +9111,7 @@ import {
             return;
         }
         if (state.previewPhoto) closePreview();
+        cancelYearTransition();
         stopPendingImageLoads();
         clearDragSnapshot();
         setYearMenuOpen(false);
