@@ -237,6 +237,315 @@ body.wall-direct #view-3d {
     opacity: 0.56;
 }
 
+/* 小屏不初始化完整画布：只显示静态缩略图和提示，避免继续请求地图与照片。 */
+#travelMemoryWall.is-mobile-preview .wall-shell > :not(.wall-header):not(.wall-mobile-preview) {
+    display: none !important;
+}
+
+#travelMemoryWall.is-mobile-preview .wall-header {
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    left: 10px;
+    right: auto;
+    display: block;
+    width: auto;
+    padding: 6px;
+    border-radius: 24px;
+}
+
+#travelMemoryWall.is-mobile-preview .wall-toolbar {
+    display: none;
+}
+
+#travelMemoryWall.is-mobile-preview .wall-back {
+    min-height: 44px;
+    padding: 0 16px;
+}
+
+.wall-mobile-preview {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    padding: calc(env(safe-area-inset-top, 0px) + 84px) 22px
+        calc(env(safe-area-inset-bottom, 0px) + 32px);
+    box-sizing: border-box;
+}
+
+.wall-mobile-preview[hidden] {
+    display: none;
+}
+
+.wall-mobile-preview-board {
+    --preview-board-bg: color-mix(in srgb, var(--fp-paper-raised) 72%, var(--fp-rule));
+    --preview-grid: color-mix(in srgb, var(--fp-ink) 8%, transparent);
+    --preview-paper: var(--fp-paper-raised);
+    --preview-paper-line: color-mix(in srgb, var(--fp-ink) 10%, transparent);
+
+    position: relative;
+    width: min(90vw, 400px);
+    aspect-ratio: 1.36;
+    overflow: hidden;
+    border: 1px solid var(--preview-paper-line);
+    border-radius: 10px;
+    background:
+        linear-gradient(var(--preview-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--preview-grid) 1px, transparent 1px),
+        radial-gradient(circle at 28% 12%, var(--fp-accent-soft), transparent 34%),
+        var(--preview-board-bg);
+    background-size: 18px 18px, 18px 18px, auto, auto;
+    box-shadow:
+        0 0 0 7px color-mix(in srgb, var(--preview-paper) 88%, transparent),
+        0 0 0 8px var(--preview-paper-line),
+        var(--fp-shadow-lift);
+    isolation: isolate;
+}
+
+#travelMemoryWall[data-scene-style="scrapbook"] .wall-mobile-preview-board {
+    --preview-board-bg: color-mix(in srgb, var(--scene-wall-b) 24%, var(--fp-paper-raised));
+    --preview-grid: color-mix(in srgb, var(--scene-wall-c) 11%, transparent);
+    --preview-paper: color-mix(in srgb, var(--fp-paper-raised) 92%, var(--scene-wall-a));
+}
+
+.wall-mobile-preview-board::before,
+.wall-mobile-preview-board::after {
+    content: "";
+    position: absolute;
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+.wall-mobile-preview-board::before {
+    inset: 9px;
+    z-index: 1;
+    border: 1px solid var(--preview-paper-line);
+}
+
+.wall-mobile-preview-board::after {
+    inset: 0;
+    z-index: 8;
+    box-shadow:
+        inset 0 0 0 1px color-mix(in srgb, var(--preview-paper) 84%, transparent),
+        inset 0 0 22px color-mix(in srgb, var(--fp-ink) 8%, transparent);
+}
+
+.wall-mobile-preview-title {
+    position: absolute;
+    left: 4%;
+    top: 4%;
+    z-index: 7;
+    max-width: 48%;
+    padding: 5px 9px;
+    overflow: hidden;
+    background: var(--preview-paper);
+    box-shadow: var(--fp-shadow);
+    color: var(--ink);
+    font: 400 clamp(10px, 3vw, 13px)/1.25 var(--font-title);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transform: rotate(-1deg);
+}
+
+.wall-mobile-preview-motto {
+    position: absolute;
+    right: 4%;
+    top: 5%;
+    z-index: 7;
+    max-height: 72%;
+    padding: 7px 4px;
+    overflow: hidden;
+    background: var(--preview-paper);
+    box-shadow: var(--fp-shadow);
+    color: var(--ink);
+    font: 400 clamp(11px, 3.4vw, 15px)/1.25 var(--font-title);
+    letter-spacing: 0.08em;
+    text-orientation: upright;
+    writing-mode: vertical-rl;
+}
+
+.wall-mobile-preview-map {
+    position: absolute;
+    left: 15%;
+    top: 17%;
+    z-index: 2;
+    width: 70%;
+    height: 66%;
+    object-fit: contain;
+    opacity: 0.84;
+    filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--fp-ink) 9%, transparent));
+}
+
+.wall-mobile-preview-thread {
+    position: absolute;
+    z-index: 2;
+    width: 28%;
+    height: 1.5px;
+    background: repeating-linear-gradient(
+        90deg,
+        var(--faint) 0 4px,
+        transparent 4px 8px
+    );
+    opacity: 0.48;
+    transform-origin: center;
+}
+
+.preview-thread-a {
+    left: 14%;
+    top: 36%;
+    transform: rotate(12deg);
+}
+
+.preview-thread-b {
+    right: 14%;
+    top: 34%;
+    transform: rotate(-13deg);
+}
+
+.preview-thread-c {
+    left: 20%;
+    bottom: 27%;
+    transform: rotate(-15deg);
+}
+
+.preview-thread-d {
+    right: 20%;
+    bottom: 29%;
+    transform: rotate(14deg);
+}
+
+.wall-mobile-preview-photo {
+    position: absolute;
+    z-index: 4;
+    display: block;
+    width: 15%;
+    aspect-ratio: 0.78;
+    padding: 4px;
+    box-sizing: border-box;
+    border-radius: 5px;
+    background: var(--preview-paper);
+    box-shadow: var(--fp-shadow);
+}
+
+.wall-mobile-preview-photo::before {
+    content: "";
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(145deg, var(--fp-accent-soft), var(--fp-rule-strong));
+}
+
+.preview-photo-a {
+    left: 3%;
+    top: 18%;
+    transform: rotate(-7deg);
+}
+
+.preview-photo-b {
+    left: 5%;
+    top: 41%;
+    transform: rotate(4deg);
+}
+
+.preview-photo-c {
+    left: 3%;
+    bottom: 8%;
+    transform: rotate(-4deg);
+}
+
+.preview-photo-d {
+    right: 3%;
+    top: 20%;
+    transform: rotate(6deg);
+}
+
+.preview-photo-e {
+    right: 5%;
+    top: 43%;
+    transform: rotate(-4deg);
+}
+
+.preview-photo-f {
+    right: 3%;
+    bottom: 8%;
+    transform: rotate(4deg);
+}
+
+.preview-photo-g {
+    left: 26%;
+    bottom: 2%;
+    transform: rotate(-5deg);
+}
+
+.preview-photo-h {
+    right: 26%;
+    bottom: 2%;
+    transform: rotate(5deg);
+}
+
+.preview-photo-b::before {
+    background: linear-gradient(150deg, var(--fp-rule-strong), var(--fp-accent-soft));
+}
+
+.preview-photo-d::before {
+    background: linear-gradient(35deg, var(--fp-rule-strong), var(--fp-accent-soft));
+}
+
+.preview-photo-f::before,
+.preview-photo-g::before {
+    background: linear-gradient(160deg, var(--fp-paper-raised), var(--fp-rule-strong));
+}
+
+.wall-mobile-preview-pin {
+    position: absolute;
+    z-index: 6;
+    width: 7px;
+    height: 7px;
+    border: 2px solid var(--fp-paper-raised);
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: var(--fp-shadow);
+}
+
+.preview-pin-a {
+    left: 30%;
+    top: 27%;
+}
+
+.preview-pin-b {
+    left: 58%;
+    top: 40%;
+}
+
+.preview-pin-c {
+    left: 45%;
+    top: 65%;
+}
+
+.wall-mobile-preview .too-small-notice {
+    position: static;
+    display: grid;
+    width: min(320px, calc(100vw - 40px));
+    max-width: none;
+    padding: 14px 18px;
+    transform: none;
+    text-align: center;
+}
+
+.wall-mobile-preview .too-small-notice strong {
+    color: var(--ink);
+    font: 400 16px/1.35 var(--font-title);
+}
+
+.wall-mobile-preview .too-small-notice span {
+    margin-top: 4px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
 #travelMemoryWall button:disabled {
     cursor: not-allowed;
     opacity: 0.48;

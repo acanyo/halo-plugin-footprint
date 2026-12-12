@@ -26,6 +26,8 @@ import {
     const travelWallPath = '/footprints?view=memory-wall';
     const cityWallPath = '/footprints?view=city';
     const footprintConfig = window.FOOTPRINT_CONFIG || {};
+    const FULL_WALL_MIN_WIDTH = 1280;
+    const FULL_WALL_MIN_HEIGHT = 720;
     const configuredTitle = String(
         footprintConfig.travelWallTitle || '城市记忆墙'
     ).trim();
@@ -33,6 +35,101 @@ import {
         footprintConfig.travelWallMotto || '人生得意须尽欢'
     ).trim();
     const directTravelWall = footprintConfig.travelWallDirect === true;
+
+    // 小屏直接停在静态预览，不创建画布、不读取地图数据，也不触达照片队列。
+    if (window.innerWidth < FULL_WALL_MIN_WIDTH ||
+        window.innerHeight < FULL_WALL_MIN_HEIGHT) {
+        const mobilePreview = document.getElementById('wallMobilePreview');
+        const mobileNotice = document.getElementById('tooSmallNotice');
+        const mobileBack = document.getElementById('travelWallBack');
+        let mobileCloseTimer = 0;
+
+        const queryActive = () =>
+            new URLSearchParams(window.location.search).get('view') ===
+            'memory-wall';
+
+        function openMobilePreview() {
+            if (root.classList.contains('show')) return;
+            if (mobileCloseTimer) {
+                window.clearTimeout(mobileCloseTimer);
+                mobileCloseTimer = 0;
+            }
+            root.hidden = false;
+            root.setAttribute('aria-hidden', 'false');
+            root.dataset.mobilePreview = 'true';
+            root.classList.add('is-mobile-preview');
+            root.classList.remove('is-preparing');
+            if (mobilePreview) mobilePreview.hidden = false;
+            if (mobileNotice) mobileNotice.hidden = false;
+            document.body.classList.add('travel-wall-open');
+            window.requestAnimationFrame(() => {
+                root.classList.add('show');
+                mobileBack?.focus({ preventScroll: true });
+            });
+        }
+
+        function closeMobilePreview(syncHistory = true) {
+            if (!root.classList.contains('show')) return;
+            if (directTravelWall) {
+                window.location.replace(cityWallPath);
+                return;
+            }
+            root.classList.remove('show');
+            root.setAttribute('aria-hidden', 'true');
+            document.body.classList.remove('travel-wall-open');
+            mobileCloseTimer = window.setTimeout(() => {
+                mobileCloseTimer = 0;
+                if (!root.classList.contains('show')) {
+                    root.hidden = true;
+                    if (mobilePreview) mobilePreview.hidden = true;
+                }
+            }, 320);
+            if (syncHistory && queryActive() &&
+                window.history.state?.travelWall === true) {
+                window.history.back();
+            }
+            openButton?.focus({ preventScroll: true });
+        }
+
+        function openMobilePreviewFromHistory() {
+            if (root.classList.contains('show')) return;
+            const previous = window.history.state;
+            window.history.pushState(
+                {
+                    ...(previous && typeof previous === 'object' ? previous : {}),
+                    travelWall: true
+                },
+                '',
+                travelWallPath
+            );
+            openMobilePreview();
+        }
+
+        mobileBack?.addEventListener('click', () => closeMobilePreview());
+        window.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && root.classList.contains('show')) {
+                event.preventDefault();
+                closeMobilePreview();
+            }
+        });
+        if (directTravelWall || queryActive()) {
+            window.requestAnimationFrame(openMobilePreview);
+        } else if (openButton) {
+            openButton.addEventListener('click', event => {
+                event.preventDefault();
+                openMobilePreviewFromHistory();
+            });
+        }
+        window.addEventListener('popstate', () => {
+            if (queryActive()) {
+                openMobilePreview();
+            } else if (root.classList.contains('show')) {
+                closeMobilePreview(false);
+            }
+        });
+        return;
+    }
+
     const allowedWallStyles = new Set([
         'classic',
         'scrapbook'

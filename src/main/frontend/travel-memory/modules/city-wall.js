@@ -43,16 +43,104 @@ export const cityWallBtn = document.getElementById('cityWallBtn');
 export const cityWallBack = document.getElementById('cityWallBack');
 const cityWallTitle = document.getElementById('cityWallTitle');
 const cityWallStats = document.getElementById('cityWallStats');
+const cityWallStatsFull = cityWallStats?.querySelector('.city-wall-stats-full');
+const cityWallStatsCompact = cityWallStats?.querySelector('.city-wall-stats-compact');
 const cityWallGrid = document.getElementById('cityWallGrid');
 const cityWallEmpty = document.getElementById('cityWallEmpty');
 const cityWallBody = document.getElementById('cityWallBody');
+const cityWallFeatureActions = document.getElementById('cityWallFeatureActions');
+const cityWallMoreBtn = document.getElementById('cityWallMoreBtn');
+const cityWallMoreClose = document.getElementById('cityWallMoreClose');
+const cityWallMoreBackdrop = document.getElementById('cityWallMoreBackdrop');
 export const cityWallTimeCapsuleBtn = document.getElementById('cityWallTimeCapsuleBtn');
 export const cityWallInsightBtn = document.getElementById('cityWallInsightBtn');
 export const cityWallProvinceFilter = document.getElementById('cityWallProvinceFilter');
 const CITY_WALL_VIEW = 'city';
 const CITY_WALL_PATH = '/footprints?view=city';
+const cityWallMobileMenuQuery = window.matchMedia('(max-width: 720px)');
 // 只看某个省（从足迹洞察的省份排行点进来）；关闭卡片墙时自动清掉
 let cityWallProvinceFilterName = '';
+
+function cityWallMenuButtons() {
+    if (!cityWallFeatureActions) return [];
+    return [...cityWallFeatureActions.querySelectorAll('button:not([hidden])')]
+        .filter(button => button === cityWallMoreClose || !button.closest('.city-wall-actions-head'));
+}
+
+function syncCityWallMoreButton() {
+    if (!cityWallMoreBtn || !cityWallFeatureActions) return;
+    const hasAction = [...cityWallFeatureActions.querySelectorAll('.city-wall-actions > button')]
+        .some(button => !button.hidden);
+    cityWallMoreBtn.hidden = !hasAction;
+    if (!hasAction) closeCityWallMoreMenu(false);
+}
+
+export function closeCityWallMoreMenu(returnFocus = false) {
+    if (!cityWall || !cityWall.classList.contains('more-open')) return;
+    cityWall.classList.remove('more-open');
+    cityWallMoreBtn?.setAttribute('aria-expanded', 'false');
+    if (cityWallMoreBackdrop) cityWallMoreBackdrop.hidden = true;
+    if (returnFocus && cityWallMobileMenuQuery.matches) {
+        cityWallMoreBtn?.focus();
+    }
+}
+
+export function openCityWallMoreMenu() {
+    if (!cityWall || !cityWallMobileMenuQuery.matches) return;
+    syncCityWallMoreButton();
+    if (!cityWallMoreBtn || cityWallMoreBtn.hidden || cityWall.classList.contains('more-open')) return;
+    cityWall.classList.add('more-open');
+    cityWallMoreBtn.setAttribute('aria-expanded', 'true');
+    if (cityWallMoreBackdrop) cityWallMoreBackdrop.hidden = false;
+    // 先强制一次样式计算，确保面板已从 visibility:hidden 切到可见后再移入焦点。
+    if (cityWallFeatureActions) void cityWallFeatureActions.offsetWidth;
+    window.setTimeout(() => {
+        if (!cityWall.classList.contains('more-open')) return;
+        cityWallMenuButtons()
+            .find(button => button !== cityWallMoreClose)
+            ?.focus({ preventScroll: true });
+    }, 50);
+}
+
+function handleCityWallMoreKeydown(event) {
+    if (!cityWall?.classList.contains('more-open')) return;
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeCityWallMoreMenu(true);
+        return;
+    }
+    if (event.key !== 'Tab') return;
+    const buttons = cityWallMenuButtons();
+    if (!buttons.length) return;
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+    }
+}
+
+function renderCityWallStats(cityCount, footprintTotal, photoTotal, ticketTotal) {
+    if (!cityWallStats) return;
+    const hasStats = cityCount > 0;
+    cityWallStats.hidden = !hasStats;
+    if (!hasStats) {
+        if (cityWallStatsFull) cityWallStatsFull.textContent = '';
+        if (cityWallStatsCompact) cityWallStatsCompact.textContent = '';
+        cityWallStats.removeAttribute('aria-label');
+        return;
+    }
+    const fullText = cityCount + ' 座城市，' + footprintTotal + ' 条足迹，' +
+        photoTotal + ' 张照片' + (ticketTotal ? '，' + ticketTotal + ' 张票根' : '');
+    const compactText = cityCount + ' 座城市，' + footprintTotal + ' 条足迹';
+    if (cityWallStatsFull) cityWallStatsFull.textContent = fullText;
+    if (cityWallStatsCompact) cityWallStatsCompact.textContent = compactText;
+    cityWallStats.setAttribute('aria-label', fullText);
+}
 
 function cityWallViewRequested() {
     return featureEntryEnabled('enableCityWall') &&
@@ -390,10 +478,7 @@ export function renderCityWall() {
     const photoTotal = cards.reduce((n, c) => n + c.photos, 0);
     const ticketTotal = cards.reduce((n, c) => n + c.tickets, 0);
     cityWallTitle.textContent = '城记';
-    cityWallStats.textContent = cityCount
-        ? cityCount + ' 座城市，' + footprintTotal + ' 条足迹，' + photoTotal + ' 张照片' +
-          (ticketTotal ? '，' + ticketTotal + ' 张票根' : '')
-        : '';
+    renderCityWallStats(cityCount, footprintTotal, photoTotal, ticketTotal);
     renderCityWallProvinceFilter();
     cityWallGrid.innerHTML = '';
     if (cityWallEmpty) cityWallEmpty.hidden = cityCount > 0;
@@ -512,6 +597,7 @@ export function renderCityWall() {
         cityWallGrid.appendChild(wrap);
     });
     deps.refreshCityWallFeatureActions();
+    syncCityWallMoreButton();
     startCityWallCoverLoader();
     startCityWallWarmQueue(cityWallGrid);
 }
@@ -519,6 +605,7 @@ export function renderCityWall() {
 export function openCityWall(syncHistory = true) {
     if (!featureEntryEnabled('enableCityWall')) return;
     if (!cityWall || cityWall.classList.contains('show')) return;
+    closeCityWallMoreMenu(false);
     if (syncHistory === true) pushCityWallView();
     // 卡片墙背景不透明，暂停地球渲染，避免其满帧率渲染抢走滚动所需资源
     setGlobeRenderLoop(false);
@@ -542,6 +629,7 @@ export function openCityWall(syncHistory = true) {
 
 export function closeCityWall(returnFocus = true, syncHistory = true) {
     if (!cityWall || !cityWall.classList.contains('show')) return;
+    closeCityWallMoreMenu(false);
     const managedHistoryEntry =
         window.history.state?.cityWall === true &&
         cityWallViewRequested();
@@ -575,6 +663,27 @@ export function closeCityWall(returnFocus = true, syncHistory = true) {
  * 必须在 setupCityWall 之后调用。
  */
 export function initCityWall() {
+    cityWallMoreBtn?.addEventListener('click', () => {
+        if (cityWall?.classList.contains('more-open')) closeCityWallMoreMenu(true);
+        else openCityWallMoreMenu();
+    });
+    cityWallMoreClose?.addEventListener('click', () => closeCityWallMoreMenu(true));
+    cityWallMoreBackdrop?.addEventListener('click', () => closeCityWallMoreMenu(true));
+    cityWallFeatureActions?.addEventListener('click', event => {
+        if (event.target.closest('button') && !event.target.closest('.city-wall-actions-head')) {
+            closeCityWallMoreMenu(false);
+        }
+    });
+    cityWall?.addEventListener('keydown', handleCityWallMoreKeydown);
+    cityWallBody?.addEventListener('scroll', () => closeCityWallMoreMenu(false), { passive: true });
+    const handleCityWallMenuViewportChange = event => {
+        if (!event.matches) closeCityWallMoreMenu(false);
+    };
+    if (cityWallMobileMenuQuery.addEventListener) {
+        cityWallMobileMenuQuery.addEventListener('change', handleCityWallMenuViewportChange);
+    } else {
+        cityWallMobileMenuQuery.addListener(handleCityWallMenuViewportChange);
+    }
     document.addEventListener('wheel', () => {
         cityCardCarouselPauseUntil = Date.now() + 350;
     }, { passive: true });

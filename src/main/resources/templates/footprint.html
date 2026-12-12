@@ -266,25 +266,44 @@
         <div class="city-wall-top">
             <button id="cityWallBack" class="fp-btn" type="button" aria-label="返回地球">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9"/>
-                    <ellipse cx="12" cy="12" rx="4" ry="9"/>
-                    <path d="M3.4 12h17.2"/>
+                    <path d="m14.5 6-6 6 6 6"/>
                 </svg>
                 <span>返回地球</span>
             </button>
             <div class="city-wall-head">
                 <h2 id="cityWallTitle" class="fp-title">城记</h2>
-                <p id="cityWallStats" class="fp-lede"></p>
+                <p id="cityWallStats" class="fp-lede" hidden>
+                    <span class="city-wall-stats-full"></span>
+                    <span class="city-wall-stats-compact" aria-hidden="true"></span>
+                </p>
                 <button id="cityWallProvinceFilter" class="city-wall-province-filter fp-btn" type="button" hidden></button>
             </div>
-            <div class="city-wall-actions" id="cityWallFeatureActions">
-                <button id="cityWallTimeCapsuleBtn" class="fp-btn" type="button" hidden>去年今天</button>
-                <button id="cityWallInsightBtn" class="fp-btn" type="button" hidden>足迹洞察</button>
-                <button id="travelWallBtn" class="fp-btn" type="button"
-                        th:if="${settings.enableTravelWall}">记忆墙</button>
+            <div class="city-wall-controls">
+                <div class="city-wall-actions" id="cityWallFeatureActions" role="group" aria-label="城记功能">
+                    <div class="city-wall-actions-head">
+                        <span>更多功能</span>
+                        <button id="cityWallMoreClose" type="button">关闭</button>
+                    </div>
+                    <button id="cityWallTimeCapsuleBtn" class="fp-btn" type="button" hidden>去年今天</button>
+                    <button id="cityWallInsightBtn" class="fp-btn" type="button" hidden>足迹洞察</button>
+                    <button id="travelWallBtn" class="fp-btn" type="button"
+                            th:if="${settings.enableTravelWall}">记忆墙</button>
+                </div>
+                <button id="cityWallMoreBtn" class="city-wall-more-btn" type="button"
+                        aria-label="更多城记功能" aria-expanded="false" aria-controls="cityWallFeatureActions"
+                        hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+                         stroke-linecap="round" aria-hidden="true">
+                        <circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/>
+                        <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/>
+                        <circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/>
+                    </svg>
+                </button>
             </div>
         </div>
-        <div class="city-wall-body">
+        <button id="cityWallMoreBackdrop" class="city-wall-more-backdrop" type="button"
+                aria-label="关闭更多城记功能" tabindex="-1" hidden></button>
+        <div class="city-wall-body" id="cityWallBody">
             <div class="city-wall-grid" id="cityWallGrid" aria-live="polite"></div>
             <div id="cityWallEmpty" class="city-wall-empty-view" hidden>
                 <p>还没有城市足迹</p>
@@ -335,6 +354,34 @@
                             aria-pressed="false">沉浸观看</button>
                 </div>
             </header>
+            <div id="wallMobilePreview" class="wall-mobile-preview" hidden>
+                <div class="wall-mobile-preview-board" aria-hidden="true">
+                    <span class="wall-mobile-preview-title" th:text="${settings.travelWallTitle}">旅行记忆墙</span>
+                    <span class="wall-mobile-preview-motto" th:text="${settings.travelWallMotto}">人生得意须尽欢</span>
+                    <img class="wall-mobile-preview-map" loading="lazy" decoding="async" alt=""
+                         src="/plugins/footprint/assets/static/img/travel-wall/mobile-preview-map.svg"
+                         th:src="|/plugins/footprint/assets/static/img/travel-wall/mobile-preview-map.svg?version=${pluginVersion}|">
+                    <span class="wall-mobile-preview-thread preview-thread-a"></span>
+                    <span class="wall-mobile-preview-thread preview-thread-b"></span>
+                    <span class="wall-mobile-preview-thread preview-thread-c"></span>
+                    <span class="wall-mobile-preview-thread preview-thread-d"></span>
+                    <span class="wall-mobile-preview-photo preview-photo-a"></span>
+                    <span class="wall-mobile-preview-photo preview-photo-b"></span>
+                    <span class="wall-mobile-preview-photo preview-photo-c"></span>
+                    <span class="wall-mobile-preview-photo preview-photo-d"></span>
+                    <span class="wall-mobile-preview-photo preview-photo-e"></span>
+                    <span class="wall-mobile-preview-photo preview-photo-f"></span>
+                    <span class="wall-mobile-preview-photo preview-photo-g"></span>
+                    <span class="wall-mobile-preview-photo preview-photo-h"></span>
+                    <span class="wall-mobile-preview-pin preview-pin-a"></span>
+                    <span class="wall-mobile-preview-pin preview-pin-b"></span>
+                    <span class="wall-mobile-preview-pin preview-pin-c"></span>
+                </div>
+                <div id="tooSmallNotice" class="too-small-notice">
+                    <strong>手机上先看看整体预览</strong>
+                    <span>记忆墙为电脑屏幕设计。想看清晰的城市照片和完整地图，请用电脑打开。</span>
+                </div>
+            </div>
             <button id="immersiveExitBtn" class="immersive-exit" type="button" hidden>
                 退出沉浸
             </button>
@@ -374,10 +421,6 @@
                     重新加载
                 </button>
             </div>
-            <div id="tooSmallNotice" class="too-small-notice" hidden>
-                请将窗口宽度调整到 1280px 以上，以获得完整的旅行记忆墙体验。
-            </div>
-
             <div id="photoPreview" class="photo-preview" role="dialog"
                  aria-modal="true" aria-hidden="true">
                 <button id="previewCloseBtn" class="preview-close" type="button"

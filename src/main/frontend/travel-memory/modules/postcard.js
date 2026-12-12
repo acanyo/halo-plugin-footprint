@@ -102,7 +102,6 @@ export function canvasSafeImageUrl(url) {
 // 强调色例外：取后台「主题色」。
 const POSTCARD_INK = {
     raised: '#ffffff',      // --fp-paper-raised
-    paperWarm: '#f2e9dd',
     ink: '#3a3a40',         // --fp-ink
     soft: '#66666e',        // --fp-ink-soft
     faint: '#9a9aa3',       // --fp-ink-faint
@@ -136,48 +135,7 @@ function seededRandom(seed) {
     };
 }
 
-// 很轻的纸纤维与颗粒：只在卡片范围内叠加，缩成预览时也不会变成明显噪点。
-function drawCardTexture(ctx, x, y, w, h, radius) {
-    const random = seededRandom(20260530);
-    ctx.save();
-    roundedRectPath(ctx, x, y, w, h, radius);
-    ctx.clip();
-
-    ctx.fillStyle = 'rgba(78, 63, 45, 0.025)';
-    for (let i = 0; i < 3600; i++) {
-        const size = random() > 0.82 ? 1.6 : 0.8;
-        ctx.fillRect(
-            x + random() * w,
-            y + random() * h,
-            size,
-            size
-        );
-    }
-
-    ctx.strokeStyle = 'rgba(92, 72, 48, 0.052)';
-    ctx.lineWidth = 0.8;
-    for (let i = 0; i < 140; i++) {
-        const px = x + random() * w;
-        const py = y + random() * h;
-        const length = 4 + random() * 14;
-        const angle = (random() - 0.5) * 0.35;
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(px + Math.cos(angle) * length, py + Math.sin(angle) * length);
-        ctx.stroke();
-    }
-
-    const edgeShade = ctx.createLinearGradient(x, 0, x + w, 0);
-    edgeShade.addColorStop(0, 'rgba(76, 60, 42, 0.035)');
-    edgeShade.addColorStop(0.045, 'rgba(76, 60, 42, 0)');
-    edgeShade.addColorStop(0.955, 'rgba(76, 60, 42, 0)');
-    edgeShade.addColorStop(1, 'rgba(76, 60, 42, 0.035)');
-    ctx.fillStyle = edgeShade;
-    ctx.fillRect(x, y, w, h);
-    ctx.restore();
-}
-
-// 纸张底纹是固定的，只生成一次；连续查看多座城市时直接复用这张离屏画布。
+// 纯白卡片底色是固定的，只生成一次；连续查看多座城市时直接复用这张离屏画布。
 function postcardPaperSurface() {
     if (postcardPaperCache) return postcardPaperCache;
     const card = POSTCARD_CARD;
@@ -186,30 +144,14 @@ function postcardPaperSurface() {
     surface.height = 1440;
     const ctx = surface.getContext('2d');
     const c = POSTCARD_INK;
-    const paperShade = ctx.createLinearGradient(0, card.y, 0, card.y + card.h);
-    paperShade.addColorStop(0, '#fffefb');
-    paperShade.addColorStop(0.72, c.raised);
-    paperShade.addColorStop(1, c.paperWarm);
-    ctx.fillStyle = paperShade;
+    ctx.fillStyle = c.raised;
     roundedRectPath(ctx, card.x, card.y, card.w, card.h, card.r);
     ctx.fill();
-    drawCardTexture(ctx, card.x, card.y, card.w, card.h, card.r);
 
-    ctx.strokeStyle = 'rgba(91, 78, 62, 0.22)';
+    ctx.strokeStyle = 'rgba(58, 58, 64, 0.16)';
     ctx.lineWidth = 1.5;
     roundedRectPath(ctx, card.x, card.y, card.w, card.h, card.r);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
-    ctx.lineWidth = 1.4;
-    roundedRectPath(ctx, card.x + 4, card.y + 4, card.w - 8, card.h - 8, card.r - 4);
-    ctx.stroke();
-
-    // 底部一条很轻的内阴影，让纸张有厚度但不产生外围灰色。
-    const bottomShade = ctx.createLinearGradient(0, card.y + card.h - 18, 0, card.y + card.h);
-    bottomShade.addColorStop(0, 'rgba(124, 102, 74, 0)');
-    bottomShade.addColorStop(1, 'rgba(124, 102, 74, 0.08)');
-    ctx.fillStyle = bottomShade;
-    ctx.fillRect(card.x + 8, card.y + card.h - 18, card.w - 16, 15);
     postcardPaperCache = surface;
     return surface;
 }
@@ -305,7 +247,7 @@ function postcardCanvas(data, image) {
     const title = (size) => '400 ' + size + 'px ' + POSTCARD_TITLE_FONT;
     const text = (size, weight = 400) => weight + ' ' + size + 'px ' + POSTCARD_TEXT_FONT;
 
-    // 画布外围保持透明，只画暖白相纸；纸张纹理从离屏缓存复用。
+    // 画布外围保持透明，卡片内部使用纯白相纸。
     const card = POSTCARD_CARD;
     const cardX = card.x;
     const cardY = card.y;
@@ -381,9 +323,10 @@ function postcardCanvas(data, image) {
     roundedRectPath(ctx, photoX + 24, photoTop + 24, 174, 52, 26);
     ctx.fill();
     ctx.fillStyle = c.ink;
-    ctx.font = text(23, 500);
+    ctx.font = text(34, 500);
     ctx.textAlign = 'center';
-    ctx.fillText('旅行回忆', photoX + 111, photoTop + 58);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('旅行回忆', photoX + 111, photoTop + 50);
     ctx.restore();
 
     // 照片下方是一整排清晰的打孔点，两端各收一枚贴合纸张边缘的半圆缺口。
@@ -433,41 +376,72 @@ function postcardCanvas(data, image) {
             ctx.font = text(size);
             return ctx.measureText(copy.province).width;
         },
-        650,
-        26,
-        18,
+        720,
+        42,
+        30,
         1
     );
     ctx.font = text(provinceSize);
-    ctx.fillText(copy.province, 98, 1170);
+    ctx.fillText(copy.province, 98, 1180);
 
     ctx.fillStyle = c.faint;
-    ctx.font = text(23);
-    const memoryLine = wrapTicketLetterText(ctx, copy.memory, 680)[0] || copy.memory;
-    ctx.fillText(memoryLine, 98, 1224);
+    ctx.font = text(40);
+    const memoryLine = wrapTicketLetterText(ctx, copy.memory, 760)[0] || copy.memory;
+    const memorySize = fitCanvasTextSize(
+        size => {
+            ctx.font = text(size);
+            return ctx.measureText(memoryLine).width;
+        },
+        720,
+        40,
+        30,
+        1
+    );
+    ctx.font = text(memorySize);
+    ctx.fillText(memoryLine, 98, 1244);
 
-    if (copy.summary) {
-        const summarySize = fitCanvasTextSize(
-            size => {
-                ctx.font = text(size);
-                return ctx.measureText(copy.summary).width;
-            },
-            600,
-            20,
-            15,
-            1
-        );
-        ctx.fillStyle = c.faint;
-        ctx.font = text(summarySize);
-        ctx.fillText(copy.summary, 98, 1324);
-    }
+    // 底栏采用四等分信息条：标签在上、数值在下，统计与日期共享同一条视觉基线。
+    const statX = 98;
+    const statW = 886;
+    const statCellW = statW / 4;
+    const statLabels = ['足迹', '照片', '票根', '首次点亮'];
+    const dateText = copy.day || '暂无';
+    const statValues = [
+        String(Number(data.count) || 0),
+        String(Number(data.photos) || 0),
+        String(Number(data.tickets) || 0),
+        dateText
+    ];
+    const dateSize = fitCanvasTextSize(
+        size => {
+            ctx.font = text(size);
+            return ctx.measureText(dateText).width;
+        },
+        statCellW - 18,
+        36,
+        28,
+        1
+    );
 
-    if (copy.day) {
-        ctx.textAlign = 'right';
-        ctx.fillStyle = c.soft;
-        ctx.font = text(22);
-        ctx.fillText(copy.day + '  首次点亮', 984, 1324);
-    }
+    ctx.strokeStyle = 'rgba(58, 58, 64, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(statX, 1288);
+    ctx.lineTo(statX + statW, 1288);
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = c.faint;
+    ctx.font = text(30, 500);
+    statLabels.forEach((label, index) => {
+        ctx.fillText(label, statX + statCellW * (index + 0.5), 1324);
+    });
+
+    statValues.forEach((value, index) => {
+        ctx.fillStyle = index === statValues.length - 1 ? c.soft : c.ink;
+        ctx.font = text(index === statValues.length - 1 ? dateSize : 40, 500);
+        ctx.fillText(value, statX + statCellW * (index + 0.5), 1372);
+    });
     return canvas;
 }
 
