@@ -51,6 +51,7 @@ import {
     updateTicketStampBadge
 } from './ticket-passport.js';
 import { updateTicketModeButtons } from './ticket-replay.js';
+import { ticketStripSwipeTarget } from './ticket-utils.js';
 
 let walletItems = [];      // 票夹中的票根元素 [{ fp, img }]
 const ticketImagePool = new Map();   // 已成功加载的票根图 → img，重复打开直接复用，避免重复请求
@@ -59,6 +60,7 @@ let walletTouchX = null;   // 触摸滑动起点
 let walletSwiped = false;  // 滑动后抑制随后的 click，避免一次滑动触发两次切换
 let stripScrollTimer = null;   // 横向长串滚轮停稳后的吸附计时
 let stripDrag = null;          // 横向长串拖拽状态
+let stripTouch = null;         // 触屏单次手势状态：最多跨一张票
 // 后台“票根切换样式”：fan = 票夹叠放；strip = 横向长串浏览
 let ticketStripMode = false;   // 由 initTicketGallery 按后台配置赋值
 
@@ -367,13 +369,101 @@ export function centerStripItem(index, smooth) {
 }
 
 function snapStrip() {
-    if (!ticketStripMode || getTicketItems().length < 2) return;
+    if (!ticketStripMode || stripTouch || getTicketItems().length < 2) return;
     const idx = nearestStripIndex();
     if (idx === getTicketIndex()) return;
     // 只在真正切换到另一张票根时，把新票根平滑吸附到视口正中央
     setTicketIndex(idx);
     renderTicketWallet();
     centerStripItem(idx, true);
+}
+
+function stripItemScrollLeft(index) {
+    const item = walletItems[index];
+    const max = Math.max(0, ticketStripScroller.scrollWidth - ticketStripScroller.clientWidth);
+    if (!item || !item.img) return ticketStripScroller.scrollLeft;
+    const delta = stripItemCenter(item.img) - stripViewportCenter();
+    return Math.max(0, Math.min(max, ticketStripScroller.scrollLeft + delta));
+}
+
+function findStripTouch(touchList, id) {
+    for (let i = 0; i < touchList.length; i++) {
+        if (touchList[i].identifier === id) return touchList[i];
+    }
+    return null;
+}
+
+function beginStripTouch(event) {
+    if (!ticketStripMode || getTicketItems().length < 2 || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const current = getTicketIndex();
+    const startLeft = ticketStripScroller.scrollLeft;
+    clearTimeout(stripScrollTimer);
+    stripTouch = {
+        id: touch.identifier,
+        startX: touch.clientX,
+        startY: touch.clientY,
+        startLeft,
+        current,
+        axis: null,
+        minLeft: Math.min(startLeft, stripItemScrollLeft(current - 1)),
+        maxLeft: Math.max(startLeft, stripItemScrollLeft(current + 1))
+    };
+}
+
+function moveStripTouch(event) {
+    if (!stripTouch) return;
+    const touch = findStripTouch(event.touches, stripTouch.id);
+    if (!touch) return;
+    const dx = touch.clientX - stripTouch.startX;
+    const dy = touch.clientY - stripTouch.startY;
+    if (!stripTouch.axis) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+        stripTouch.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+        if (stripTouch.axis === 'x') ticketStripScroller.classList.add('dragging');
+    }
+    if (stripTouch.axis !== 'x') return;
+    // 触屏横滑完全由这里接管：限制在相邻两张的中心之间，不产生原生动量。
+    event.preventDefault();
+    clearTimeout(stripScrollTimer);
+    ticketStripScroller.scrollLeft = Math.max(
+        stripTouch.minLeft,
+        Math.min(stripTouch.maxLeft, stripTouch.startLeft - dx)
+    );
+}
+
+function endStripTouch(event) {
+    if (!stripTouch) return;
+    const touch = findStripTouch(event.changedTouches, stripTouch.id);
+    const gesture = stripTouch;
+    stripTouch = null;
+    ticketStripScroller.classList.remove('dragging');
+    clearTimeout(stripScrollTimer);
+    if (!touch || gesture.axis !== 'x') {
+        centerStripItem(gesture.current, false);
+        return;
+    }
+    const target = ticketStripSwipeTarget(
+        gesture.current,
+        getTicketItems().length,
+        touch.clientX - gesture.startX
+    );
+    if (target === gesture.current) {
+        centerStripItem(gesture.current, true);
+        return;
+    }
+    setTicketIndex(target);
+    renderTicketWallet();
+    centerStripItem(target, true);
+}
+
+function cancelStripTouch() {
+    if (!stripTouch) return;
+    const current = stripTouch.current;
+    stripTouch = null;
+    ticketStripScroller.classList.remove('dragging');
+    clearTimeout(stripScrollTimer);
+    centerStripItem(current, false);
 }
 
 // 方案 1：票据档案页垫在当前票根下，只从票根下缘露出一截
@@ -465,10 +555,14 @@ export function initTicketWallet() {
         clearTimeout(stripScrollTimer);
         stripScrollTimer = setTimeout(snapStrip, 160);
     }, { passive: false });
+    ticketStripScroller.addEventListener('touchstart', beginStripTouch, { passive: true });
+    ticketStripScroller.addEventListener('touchmove', moveStripTouch, { passive: false });
+    ticketStripScroller.addEventListener('touchend', endStripTouch, { passive: false });
+    ticketStripScroller.addEventListener('touchcancel', cancelStripTouch, { passive: true });
 
     ticketStripScroller.addEventListener('pointerdown', event => {
         if (!ticketStripMode || getTicketItems().length < 2) return;
-        // 触屏交给浏览器原生滚动 + scroll-snap，手感更顺滑；手动拖拽只用于鼠标
+        // 触屏由上面的 touch 事件限制为一次一张；鼠标仍可自由拖动后吸附
         if (event.pointerType !== 'mouse') return;
         if (event.pointerType === 'mouse' && event.button !== 0) return;
         stripDrag = {

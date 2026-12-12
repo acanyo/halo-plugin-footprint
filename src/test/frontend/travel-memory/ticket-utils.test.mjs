@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    compareTicketByTime, ticketHasCoordinate, isSameTicketCity
+    compareTicketByTime, ticketHasCoordinate, isSameTicketCity, ticketStripSwipeTarget
 } from '../../../main/frontend/travel-memory/modules/ticket-utils.js';
 
 test('compareTicketByTime：ticketDate 优先、缺日期排最后、同日按名称再按 key', () => {
@@ -40,4 +40,13 @@ test('isSameTicketCity：adcode 优先，空城市不算同城', () => {
     assert.equal(isSameTicketCity({ city: ' 杭州 ' }, { cityAdcode: '330100', city: '杭州' }), true);
     assert.equal(isSameTicketCity({ city: '' }, { city: '' }), false);
     assert.equal(isSameTicketCity(null, undefined), false);
+});
+
+test('ticketStripSwipeTarget：单次手势最多切换一张且首尾不越界', () => {
+    assert.equal(ticketStripSwipeTarget(2, 6, -900), 3);
+    assert.equal(ticketStripSwipeTarget(2, 6, 900), 1);
+    assert.equal(ticketStripSwipeTarget(0, 6, 900), 0);
+    assert.equal(ticketStripSwipeTarget(5, 6, -900), 5);
+    assert.equal(ticketStripSwipeTarget(2, 6, -20), 2);
+    assert.equal(ticketStripSwipeTarget(2, 0, -900), -1);
 });

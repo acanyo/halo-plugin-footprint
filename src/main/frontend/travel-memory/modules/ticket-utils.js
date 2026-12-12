@@ -54,3 +54,13 @@ export function isSameTicketCity(a, b) {
     const cityB = String((b && b.city) || '').trim();
     return !!cityA && cityA === cityB;
 }
+
+// 横向长串的一次触摸手势最多跨一张票：左滑到下一张，右滑到上一张；
+// 首尾保持不动，不因快速甩动或惯性一次跳过多张。
+export function ticketStripSwipeTarget(index, count, deltaX, threshold = 36) {
+    const total = Math.max(0, Math.floor(Number(count) || 0));
+    if (!total) return -1;
+    const current = Math.max(0, Math.min(total - 1, Math.trunc(Number(index) || 0)));
+    if (Math.abs(Number(deltaX) || 0) < threshold) return current;
+    return Math.max(0, Math.min(total - 1, current + (deltaX < 0 ? 1 : -1)));
+}

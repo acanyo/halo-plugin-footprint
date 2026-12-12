@@ -8,6 +8,11 @@
 import { wrapTicketLetterText } from './ticket-gallery.js';
 import { focusCityWallTop } from './city-wall.js';
 import { accentHex, accentRgba } from '../../shared/accent.js';
+import {
+    fitCanvasTextSize,
+    postcardCopy,
+    postcardFileStamp
+} from './postcard-layout.js';
 
 let deps = null;
 
@@ -30,13 +35,16 @@ const postcardBack = document.getElementById('postcardBack');
 const postcardTitle = document.getElementById('postcardTitle');
 const postcardPreviewImg = document.getElementById('postcardPreviewImg');
 const postcardDownload = document.getElementById('postcardDownload');
+const postcardDownloadPrint = document.getElementById('postcardDownloadPrint');
 const postcardShare = document.getElementById('postcardShare');
 const postcardStage = document.getElementById('postcardStage');
 const postcardStatus = document.getElementById('postcardStatus');
 const postcardRetry = document.getElementById('postcardRetry');
 let postcardCi = -1;
 let postcardBlobUrl = '';
+let postcardPrintBlobUrl = '';
 let postcardFileName = '旅行明信片.png';
+let postcardPrintFileName = '旅行明信片-白底.png';
 
 if (typeof CanvasRenderingContext2D !== 'undefined' &&
     !CanvasRenderingContext2D.prototype.roundRect) {
@@ -93,18 +101,21 @@ export function canvasSafeImageUrl(url) {
 // 配色取 tokens.css 柔光玻璃的值：canvas 读不到 CSS 变量，只能在这里抄一份，改色板时两处一起改。
 // 强调色例外：取后台「主题色」。
 const POSTCARD_INK = {
-    paper: '#f2f2f4',       // --fp-paper
     raised: '#ffffff',      // --fp-paper-raised
+    paperWarm: '#f2e9dd',
     ink: '#3a3a40',         // --fp-ink
     soft: '#66666e',        // --fp-ink-soft
     faint: '#9a9aa3',       // --fp-ink-faint
-    rule: 'rgba(58, 58, 64, 0.08)',        // --fp-rule
     accent: accentHex(),             // --fp-accent
     accentSoft: accentRgba(0.14),    // --fp-accent-soft
-    shadow: 'rgba(38, 38, 48, 0.12)'       // --fp-shadow 的颜色
+    edge: '#27272c',
+    postmark: 'rgba(170, 136, 79, 0.82)',
+    postmarkFaint: 'rgba(170, 136, 79, 0.34)'
 };
 const POSTCARD_TITLE_FONT = '"快看世界体", "MiSans", "PingFang SC", "Microsoft YaHei", sans-serif';
 const POSTCARD_TEXT_FONT = '"MiSans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif';
+const POSTCARD_CARD = { x: 46, y: 30, w: 988, h: 1380, r: 46 };
+let postcardPaperCache = null;
 
 // 圆角矩形路径（不依赖 ctx.roundRect，老一点的 Safari 也能画）
 function roundedRectPath(ctx, x, y, w, h, r) {
@@ -117,6 +128,174 @@ function roundedRectPath(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 
+function seededRandom(seed) {
+    let value = seed >>> 0;
+    return () => {
+        value = (value * 1664525 + 1013904223) >>> 0;
+        return value / 4294967296;
+    };
+}
+
+// 很轻的纸纤维与颗粒：只在卡片范围内叠加，缩成预览时也不会变成明显噪点。
+function drawCardTexture(ctx, x, y, w, h, radius) {
+    const random = seededRandom(20260530);
+    ctx.save();
+    roundedRectPath(ctx, x, y, w, h, radius);
+    ctx.clip();
+
+    ctx.fillStyle = 'rgba(78, 63, 45, 0.025)';
+    for (let i = 0; i < 3600; i++) {
+        const size = random() > 0.82 ? 1.6 : 0.8;
+        ctx.fillRect(
+            x + random() * w,
+            y + random() * h,
+            size,
+            size
+        );
+    }
+
+    ctx.strokeStyle = 'rgba(92, 72, 48, 0.052)';
+    ctx.lineWidth = 0.8;
+    for (let i = 0; i < 140; i++) {
+        const px = x + random() * w;
+        const py = y + random() * h;
+        const length = 4 + random() * 14;
+        const angle = (random() - 0.5) * 0.35;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + Math.cos(angle) * length, py + Math.sin(angle) * length);
+        ctx.stroke();
+    }
+
+    const edgeShade = ctx.createLinearGradient(x, 0, x + w, 0);
+    edgeShade.addColorStop(0, 'rgba(76, 60, 42, 0.035)');
+    edgeShade.addColorStop(0.045, 'rgba(76, 60, 42, 0)');
+    edgeShade.addColorStop(0.955, 'rgba(76, 60, 42, 0)');
+    edgeShade.addColorStop(1, 'rgba(76, 60, 42, 0.035)');
+    ctx.fillStyle = edgeShade;
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+}
+
+// 纸张底纹是固定的，只生成一次；连续查看多座城市时直接复用这张离屏画布。
+function postcardPaperSurface() {
+    if (postcardPaperCache) return postcardPaperCache;
+    const card = POSTCARD_CARD;
+    const surface = document.createElement('canvas');
+    surface.width = 1080;
+    surface.height = 1440;
+    const ctx = surface.getContext('2d');
+    const c = POSTCARD_INK;
+    const paperShade = ctx.createLinearGradient(0, card.y, 0, card.y + card.h);
+    paperShade.addColorStop(0, '#fffefb');
+    paperShade.addColorStop(0.72, c.raised);
+    paperShade.addColorStop(1, c.paperWarm);
+    ctx.fillStyle = paperShade;
+    roundedRectPath(ctx, card.x, card.y, card.w, card.h, card.r);
+    ctx.fill();
+    drawCardTexture(ctx, card.x, card.y, card.w, card.h, card.r);
+
+    ctx.strokeStyle = 'rgba(91, 78, 62, 0.22)';
+    ctx.lineWidth = 1.5;
+    roundedRectPath(ctx, card.x, card.y, card.w, card.h, card.r);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+    ctx.lineWidth = 1.4;
+    roundedRectPath(ctx, card.x + 4, card.y + 4, card.w - 8, card.h - 8, card.r - 4);
+    ctx.stroke();
+
+    // 底部一条很轻的内阴影，让纸张有厚度但不产生外围灰色。
+    const bottomShade = ctx.createLinearGradient(0, card.y + card.h - 18, 0, card.y + card.h);
+    bottomShade.addColorStop(0, 'rgba(124, 102, 74, 0)');
+    bottomShade.addColorStop(1, 'rgba(124, 102, 74, 0.08)');
+    ctx.fillStyle = bottomShade;
+    ctx.fillRect(card.x + 8, card.y + card.h - 18, card.w - 16, 15);
+    postcardPaperCache = surface;
+    return surface;
+}
+
+function drawArcText(ctx, value, radius, centerAngle, spread) {
+    const chars = Array.from(value);
+    chars.forEach((char, index) => {
+        const angle = centerAngle + (index - (chars.length - 1) / 2) * spread;
+        ctx.save();
+        ctx.translate(Math.cos(angle) * radius, Math.sin(angle) * radius);
+        ctx.rotate(angle + Math.PI / 2);
+        ctx.fillText(char, 0, 0);
+        ctx.restore();
+    });
+}
+
+// 邮戳使用断续外圈、内圈、弧形文字和日期，再用少量墨点模拟盖印时的轻微缺墨。
+function drawPostmark(ctx, cityName, day) {
+    const random = seededRandom(19870520);
+    ctx.save();
+    ctx.translate(966, 990);
+    ctx.rotate(-0.12);
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = POSTCARD_INK.postmark;
+    ctx.fillStyle = POSTCARD_INK.postmark;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+
+    ctx.strokeStyle = POSTCARD_INK.postmarkFaint;
+    ctx.lineWidth = 2;
+    for (let line = 0; line < 3; line++) {
+        const offset = (line - 1) * 13;
+        ctx.beginPath();
+        ctx.moveTo(-210, offset);
+        ctx.bezierCurveTo(-160, offset - 9, -92, offset + 9, -42, offset);
+        ctx.stroke();
+    }
+
+    ctx.strokeStyle = POSTCARD_INK.postmark;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([13, 7]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 128, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 80, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.font = '500 13px ' + POSTCARD_TEXT_FONT;
+    drawArcText(ctx, '旅行记忆', 64, -Math.PI / 2, 0.28);
+
+    ['✦', '✦'].forEach((mark, index) => {
+        const angle = -2.35 + index * 1.56;
+        ctx.fillText(mark, Math.cos(angle) * 56, Math.sin(angle) * 56);
+    });
+
+    const stampCitySize = fitCanvasTextSize(
+        size => {
+            ctx.font = '500 ' + size + 'px ' + POSTCARD_TITLE_FONT;
+            return ctx.measureText(cityName).width;
+        },
+        150,
+        30,
+        20,
+        1
+    );
+    ctx.font = '500 ' + stampCitySize + 'px ' + POSTCARD_TITLE_FONT;
+    ctx.fillText(cityName, 0, -6);
+    ctx.font = '500 14px ' + POSTCARD_TEXT_FONT;
+    ctx.fillText(day || '旅行纪念', 0, 30);
+
+    ctx.fillStyle = POSTCARD_INK.postmarkFaint;
+    for (let i = 0; i < 28; i++) {
+        const angle = random() * Math.PI * 2;
+        const radius = 18 + random() * 54;
+        const size = 0.8 + random() * 1.8;
+        ctx.beginPath();
+        ctx.arc(Math.cos(angle) * radius, Math.sin(angle) * radius, size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
 function postcardCanvas(data, image) {
     const canvas = document.createElement('canvas');
     canvas.width = 1080;
@@ -125,47 +304,30 @@ function postcardCanvas(data, image) {
     const c = POSTCARD_INK;
     const title = (size) => '400 ' + size + 'px ' + POSTCARD_TITLE_FONT;
     const text = (size, weight = 400) => weight + ' ' + size + 'px ' + POSTCARD_TEXT_FONT;
-    const rule = (y) => {
-        ctx.strokeStyle = c.rule;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(84, y);
-        ctx.lineTo(996, y);
-        ctx.stroke();
-    };
 
-    // 浅灰底上一张白卡，柔阴影，大圆角
-    ctx.fillStyle = c.paper;
-    ctx.fillRect(0, 0, 1080, 1440);
+    // 画布外围保持透明，只画暖白相纸；纸张纹理从离屏缓存复用。
+    const card = POSTCARD_CARD;
+    const cardX = card.x;
+    const cardY = card.y;
+    const cardW = card.w;
+    const cardH = card.h;
+    const cardR = card.r;
+    ctx.drawImage(postcardPaperSurface(), 0, 0);
+
+    // 照片像贴在相纸上的实体相片：先落一层浅阴影，再压一圈细边。
+    const photoX = 88;
+    const photoW = 904;
+    const photoTop = 72;
+    const photoH = 880;
+    const photoR = 10;
     ctx.save();
-    ctx.shadowColor = c.shadow;
-    ctx.shadowBlur = 48;
-    ctx.shadowOffsetY = 12;
+    ctx.shadowColor = 'rgba(35, 31, 27, 0.18)';
+    ctx.shadowBlur = 15;
+    ctx.shadowOffsetY = 5;
     ctx.fillStyle = c.raised;
-    roundedRectPath(ctx, 28, 28, 1024, 1384, 48);
+    roundedRectPath(ctx, photoX, photoTop, photoW, photoH, photoR);
     ctx.fill();
     ctx.restore();
-
-    // 城市名（文楷）+ 省份与足迹数
-    const cityName = data.city || '';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = c.ink;
-    ctx.font = title(cityName.length > 6 ? 72 : 96);
-    ctx.fillText(cityName, 540, 196);
-
-    const subline = [data.province, data.count ? data.count + ' 条足迹' : ''].filter(Boolean).join('，');
-    if (subline) {
-        ctx.fillStyle = c.soft;
-        ctx.font = text(30);
-        ctx.fillText(subline, 540, 262);
-    }
-
-    // 真实照片当主角：cover 满铺 + 圆角裁切
-    const photoX = 60;
-    const photoW = 960;
-    const photoTop = 318;
-    const photoH = 600;
-    const photoR = 36;
     if (image) {
         const scale = Math.max(photoW / image.width, photoH / image.height);
         const dw = image.width * scale;
@@ -179,54 +341,145 @@ function postcardCanvas(data, image) {
         ctx.fillStyle = c.accentSoft;
         roundedRectPath(ctx, photoX, photoTop, photoW, photoH, photoR);
         ctx.fill();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const fallbackY = photoTop + photoH * 0.5;
+        ctx.strokeStyle = accentRgba(0.32);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(540, fallbackY, 220, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([12, 9]);
+        ctx.beginPath();
+        ctx.arc(540, fallbackY, 172, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
         ctx.fillStyle = c.accent;
-        ctx.font = title(220);
-        ctx.fillText((data.city || '?').charAt(0), 540, photoTop + photoH * 0.62);
+        ctx.font = title(180);
+        ctx.fillText((data.city || '?').charAt(0), 540, fallbackY - 12);
+        ctx.fillStyle = c.soft;
+        ctx.font = text(24, 500);
+        ctx.fillText('旅行记忆', 540, fallbackY + 142);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
     }
-
-    // 第一次去 / 最近一次：这张小结真正多出来的信息
-    ctx.fillStyle = c.faint;
-    ctx.font = text(24);
-    ctx.fillText('第一次去', 320, 1002);
-    ctx.fillText('最近一次', 760, 1002);
-    ctx.fillStyle = c.ink;
-    ctx.font = text(34, 500);
-    const day = (value) => deps.formatCityDate(value).replace(/\s*\/\s*/, '.');
-    ctx.fillText(data.first ? day(data.first) : '—', 320, 1050);
-    ctx.fillText(data.latest ? day(data.latest) : '—', 760, 1050);
-
-    rule(1104);
-
-    // 走过的地方：这座城市里到过的足迹名
-    const places = (data.places || []).join('、');
-    if (places) {
-        ctx.fillStyle = c.faint;
-        ctx.font = text(24);
-        ctx.fillText('走过的地方', 540, 1154);
-        ctx.fillStyle = c.ink;
-        ctx.font = title(32);
-        wrapTicketLetterText(ctx, places, 860).slice(0, 2).forEach((line, i) => {
-            ctx.fillText(line, 540, 1210 + i * 46);
-        });
-    }
-
-    rule(1292);
-    ctx.fillStyle = c.soft;
-    ctx.font = text(26);
-    ctx.fillText(
-        data.count + ' 条足迹，' + data.photos + ' 张照片，' + data.tickets + ' 张票根',
-        540, 1340
-    );
-
-    // 落款：一枚强调色小点 + 「旅行记忆」
-    ctx.fillStyle = c.faint;
-    ctx.font = title(26);
-    ctx.fillText('旅行记忆', 552, 1384);
-    ctx.fillStyle = c.accent;
-    ctx.beginPath();
-    ctx.arc(552 - ctx.measureText('旅行记忆').width / 2 - 14, 1375, 6, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(43, 39, 35, 0.20)';
+    ctx.lineWidth = 1.5;
+    roundedRectPath(ctx, photoX, photoTop, photoW, photoH, photoR);
+    ctx.stroke();
+    const photoSheen = ctx.createLinearGradient(photoX, photoTop, photoX, photoTop + photoH);
+    photoSheen.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+    photoSheen.addColorStop(0.18, 'rgba(255, 255, 255, 0)');
+    photoSheen.addColorStop(1, 'rgba(24, 20, 17, 0.06)');
+    ctx.fillStyle = photoSheen;
+    roundedRectPath(ctx, photoX, photoTop, photoW, photoH, photoR);
     ctx.fill();
+
+    // 照片左上角的回忆胶囊。
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+    roundedRectPath(ctx, photoX + 24, photoTop + 24, 174, 52, 26);
+    ctx.fill();
+    ctx.fillStyle = c.ink;
+    ctx.font = text(23, 500);
+    ctx.textAlign = 'center';
+    ctx.fillText('旅行回忆', photoX + 111, photoTop + 58);
+    ctx.restore();
+
+    // 照片下方是一整排清晰的打孔点，两端各收一枚贴合纸张边缘的半圆缺口。
+    const perforationY = 990;
+    ctx.fillStyle = c.edge;
+    for (let x = cardX + 48; x <= cardX + cardW - 48; x += 34) {
+        ctx.beginPath();
+        ctx.arc(x, perforationY, 7, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.arc(cardX, perforationY, 13, -Math.PI / 2, Math.PI / 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cardX + cardW, perforationY, 13, Math.PI / 2, Math.PI * 1.5);
+    ctx.fill();
+
+    // 城市名、省份、地点回忆与首次点亮日期，信息顺序和参考明信片一致。
+    const day = (value) => deps.formatCityDate(value).replace(/\s*\/\s*/, '.');
+    const copy = postcardCopy(data, data.first ? day(data.first) : '');
+    const cityName = copy.city;
+    // 邮戳位置贴近右边缘，但超出纸张的部分必须被卡片轮廓裁掉。
+    ctx.save();
+    roundedRectPath(ctx, cardX, cardY, cardW, cardH, cardR);
+    ctx.clip();
+    drawPostmark(ctx, cityName, data.first ? day(data.first) : '');
+    ctx.restore();
+
+    const citySize = fitCanvasTextSize(
+        size => {
+            ctx.font = title(size);
+            return ctx.measureText(cityName).width;
+        },
+        650,
+        58,
+        42,
+        2
+    );
+    ctx.textAlign = 'left';
+    ctx.font = title(citySize);
+    ctx.fillStyle = c.ink;
+    ctx.fillText(cityName, 96, 1118);
+
+    ctx.fillStyle = c.soft;
+    const provinceSize = fitCanvasTextSize(
+        size => {
+            ctx.font = text(size);
+            return ctx.measureText(copy.province).width;
+        },
+        650,
+        26,
+        18,
+        1
+    );
+    ctx.font = text(provinceSize);
+    ctx.fillText(copy.province, 98, 1170);
+
+    ctx.fillStyle = c.faint;
+    ctx.font = text(23);
+    const memoryLine = wrapTicketLetterText(ctx, copy.memory, 680)[0] || copy.memory;
+    ctx.fillText(memoryLine, 98, 1224);
+
+    if (copy.summary) {
+        const summarySize = fitCanvasTextSize(
+            size => {
+                ctx.font = text(size);
+                return ctx.measureText(copy.summary).width;
+            },
+            600,
+            20,
+            15,
+            1
+        );
+        ctx.fillStyle = c.faint;
+        ctx.font = text(summarySize);
+        ctx.fillText(copy.summary, 98, 1324);
+    }
+
+    if (copy.day) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = c.soft;
+        ctx.font = text(22);
+        ctx.fillText(copy.day + '  首次点亮', 984, 1324);
+    }
     return canvas;
+}
+
+function postcardPaperExport(canvas) {
+    const paper = document.createElement('canvas');
+    paper.width = canvas.width;
+    paper.height = canvas.height;
+    const ctx = paper.getContext('2d');
+    ctx.fillStyle = POSTCARD_INK.raised;
+    ctx.fillRect(0, 0, paper.width, paper.height);
+    ctx.drawImage(canvas, 0, 0);
+    return paper;
 }
 
 export function postcardToBlob(canvas) {
@@ -254,10 +507,14 @@ function setPostcardState(state) {
     }
     if (postcardRetry) postcardRetry.hidden = state !== 'error';
     if (postcardDownload) postcardDownload.disabled = state !== 'ready';
+    if (postcardDownloadPrint) postcardDownloadPrint.disabled = state !== 'ready';
 }
 
 async function renderPostcardPreview() {
     if (postcardBlobUrl) URL.revokeObjectURL(postcardBlobUrl);
+    if (postcardPrintBlobUrl) URL.revokeObjectURL(postcardPrintBlobUrl);
+    postcardBlobUrl = '';
+    postcardPrintBlobUrl = '';
     const data = cityPostcardData(postcardCi);
     postcardTitle.textContent = data.city + '明信片';
     const city = deps.cityList()[postcardCi];
@@ -269,23 +526,31 @@ async function renderPostcardPreview() {
     const coverUrl = data.coverRaw || data.cover;
     const image = coverUrl ? await loadPostcardImage(coverUrl) : null;
     let canvas = postcardCanvas(data, image);
-    let blob = await postcardToBlob(canvas);
-    if (!blob) {
+    let [blob, printBlob] = await Promise.all([
+        postcardToBlob(canvas),
+        postcardToBlob(postcardPaperExport(canvas))
+    ]);
+    if (!blob || !printBlob) {
         canvas = postcardCanvas(data, null);
-        blob = await postcardToBlob(canvas);
+        [blob, printBlob] = await Promise.all([
+            postcardToBlob(canvas),
+            postcardToBlob(postcardPaperExport(canvas))
+        ]);
     }
-    if (!blob) {
+    if (!blob || !printBlob) {
         setPostcardState('error');
         return;
     }
     postcardBlobUrl = URL.createObjectURL(blob);
+    postcardPrintBlobUrl = URL.createObjectURL(printBlob);
     postcardPreviewImg.src = postcardBlobUrl;
     setPostcardState('ready');
-    const ts = (data.latest || '').replace(/-/g, '');
-    postcardFileName = data.city + '-' + (ts || 'postcard') + '-旅行明信片.png';
+    const ts = postcardFileStamp(data.latest);
+    postcardFileName = data.city + '-' + (ts || 'postcard') + '-旅行明信片-透明.png';
+    postcardPrintFileName = data.city + '-' + (ts || 'postcard') + '-旅行明信片-白底.png';
     postcardShare.hidden = !(
         typeof navigator.canShare === 'function' &&
-        navigator.canShare({ files: [new File([blob], postcardFileName, { type: 'image/png' })] })
+        navigator.canShare({ files: [new File([printBlob], postcardPrintFileName, { type: 'image/png' })] })
     );
 }
 
@@ -312,27 +577,32 @@ export function closePostcard(returnFocus = true) {
         URL.revokeObjectURL(postcardBlobUrl);
         postcardBlobUrl = '';
     }
+    if (postcardPrintBlobUrl) {
+        URL.revokeObjectURL(postcardPrintBlobUrl);
+        postcardPrintBlobUrl = '';
+    }
     postcardCi = -1;
     if (returnFocus) focusCityWallTop();
 }
 
-function downloadPostcard() {
-    if (!postcardBlobUrl) return;
+function downloadPostcard(usePrint = false) {
+    const url = usePrint ? postcardPrintBlobUrl : postcardBlobUrl;
+    if (!url) return;
     const a = document.createElement('a');
-    a.href = postcardBlobUrl;
-    a.download = postcardFileName;
+    a.href = url;
+    a.download = usePrint ? postcardPrintFileName : postcardFileName;
     document.body.appendChild(a);
     a.click();
     a.remove();
 }
 
 async function sharePostcard() {
-    if (!postcardBlobUrl) return;
-    const blob = await fetch(postcardBlobUrl).then(r => r.blob());
-    const file = new File([blob], postcardFileName, { type: 'image/png' });
+    if (!postcardPrintBlobUrl) return;
+    const blob = await fetch(postcardPrintBlobUrl).then(r => r.blob());
+    const file = new File([blob], postcardPrintFileName, { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
-            await navigator.share({ files: [file], title: postcardFileName });
+            await navigator.share({ files: [file], title: postcardPrintFileName });
         } catch (e) { /* 用户取消分享无需处理 */ }
     }
 }
@@ -342,7 +612,10 @@ async function sharePostcard() {
  */
 export function initPostcard() {
     postcardBack.addEventListener('click', () => closePostcard());
-    postcardDownload.addEventListener('click', downloadPostcard);
+    postcardDownload.addEventListener('click', () => downloadPostcard(false));
+    if (postcardDownloadPrint) {
+        postcardDownloadPrint.addEventListener('click', () => downloadPostcard(true));
+    }
     postcardShare.addEventListener('click', sharePostcard);
     postcardRetry.addEventListener('click', () => { renderPostcardPreview(); });
 

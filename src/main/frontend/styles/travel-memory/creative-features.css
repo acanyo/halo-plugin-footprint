@@ -827,7 +827,10 @@
         }
 
         /* ============ 旅行明信片 ============
-           预览图放在一张白卡里，打开时弹出；下面两个胶囊按钮。 */
+           预览图放在一张白卡里，打开时弹出；下面是下载与分享胶囊按钮。 */
+        #postcardPreview {
+            --postcard-preview-shadow: 0 18px 34px rgba(38, 38, 48, 0.16);
+        }
         .postcard-body {
             display: flex;
             flex-direction: column;
@@ -837,6 +840,8 @@
         }
         .postcard-actions {
             display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
             gap: 10px;
         }
         .postcard-actions button {
@@ -847,8 +852,8 @@
             display: none;
         }
         /* 预览图、骨架、状态与「重新生成」的结构样式在 ticket-creative.css（和写信页共用，且排在本文件之后），
-           这里用 #postcardPreview 提高优先级。明信片画布自己画了浅灰底上的一张白卡（底色就是 --fp-paper），
-           所以预览图直接放在页面上、不再套框，看上去就是一张浮在页面上的白卡 */
+           这里用 #postcardPreview 提高优先级。明信片画布外围保持透明，
+           所以预览图直接放在页面上、不再套框，也不会带出灰色底板 */
         #postcardPreview.show .postcard-stage {
             animation: fpPopIn var(--fp-dur) var(--fp-ease) backwards;
             animation-delay: 60ms;
@@ -860,6 +865,7 @@
         }
         #postcardPreview #postcardPreviewImg {
             border-radius: 0;
+            filter: drop-shadow(var(--postcard-preview-shadow));
         }
         #postcardPreview .postcard-skeleton {
             border-radius: 22px;

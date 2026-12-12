@@ -82,20 +82,18 @@
             overflow-y: hidden;
             padding: 12px 0 22px;
             cursor: grab;
-            touch-action: pan-x pan-y;
+            /* 横向手势交给 JS 离散切换，纵向仍交给浏览器滚动页面 */
+            touch-action: pan-y;
             scrollbar-width: none;
             -webkit-overflow-scrolling: touch;
             user-select: none;
             -webkit-user-select: none;
         }
-        /* 触屏端使用系统原生滚动与惯性，卡片在滚动停止时平滑吸附到中央 */
+        /* 触屏端一次手势最多切到相邻一张，不再继承原生动量连续跨越 */
         @media (hover: none), (pointer: coarse) {
             .ticket-strip-scroller {
-                scroll-snap-type: x proximity;
+                scroll-snap-type: none;
                 overscroll-behavior-x: contain;
-            }
-            .ticket-strip-item {
-                scroll-snap-align: center;
             }
         }
         body.ticket-strip-active .ticket-strip-scroller {
