@@ -323,6 +323,15 @@ function queuePagePhoto(texture, spec) {
     if (!d) return;
     // 一页可能有**多张**照片（spec.shots）；封面/扉页那种单张的走 spec.photo。
     var jobs = [];
+    if (spec.tickets && spec.tickets.length) {
+        spec.tickets.forEach(function (ticket) {
+            if (ticket && ticket.url && !ticket.image) {
+                jobs.push({ get: function () { return ticket.image; },
+                    set: function (img) { ticket.image = img; },
+                    url: ticket.url, raw: true });
+            }
+        });
+    }
     if (spec.shots && spec.shots.length) {
         spec.shots.forEach(function (shot) {
             if (shot && shot.url && !shot.image) {
@@ -335,7 +344,7 @@ function queuePagePhoto(texture, spec) {
             set: function (img) { spec.image = img; }, url: spec.photo });
     }
     jobs.forEach(function (job) {
-        var url = d.cityCardImageUrl(job.url) || job.url;
+        var url = job.raw ? job.url : (d.cityCardImageUrl(job.url) || job.url);
         if (!url) return;
         var apply = function (image) {
             if (!image || job.get()) return;
@@ -432,7 +441,7 @@ function syncSpreadCityCrumb() {
     // 顶栏随之变矮，下面的画布/书本跟着重排 —— 用户看到的就是"翻页时提示突然
     // 消失、屏幕突然变大"。这里按当前层级给对应的引导语（本来副标题就是这个用途）。
     var introText = path.spotName
-        ? '左右翻页看这个足迹点的照片；点上面的城市名可以跳回这座城。'
+        ? '左右翻页看这个足迹点的照片与车票；点上面的城市名可以跳回这座城。'
         : (path.city && path.city.name
             ? '左右翻页看照片；点上面的「' + province.name + '」回到目录。'
             : (path.isColophon

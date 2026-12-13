@@ -1191,6 +1191,31 @@ body.wall-direct #view-3d {
     background: var(--rule);
 }
 
+/* 票根、车票保留外层白色方框，只移除图片区域的灰色占位底。 */
+.photo-preview.is-ticket figure {
+    background: var(--surface-solid);
+}
+
+.photo-preview.is-transport-ticket figure {
+    padding: 24px 24px 18px;
+}
+
+.photo-preview.is-ticket .preview-image-stage {
+    overflow: visible;
+    border-radius: 0;
+    background: transparent;
+}
+
+.photo-preview.is-ticket img,
+.photo-preview.is-ticket .preview-thumb-image {
+    border-radius: 0;
+    filter: drop-shadow(var(--shadow));
+}
+
+.photo-preview.is-ticket .preview-transition-photo {
+    box-shadow: none;
+}
+
 .photo-preview.is-content-visible figure {
     opacity: 1;
     transform: translateY(0) scale(1);

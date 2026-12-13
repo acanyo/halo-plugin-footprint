@@ -425,6 +425,7 @@ function handleOpenFrontend() {
                   { label: '全部待整理', value: 'needsAttention' },
                   { label: '待补照片', value: 'missingPhoto' },
                   { label: '待补票根', value: 'missingTicket' },
+                  { label: '待补车票', value: 'missingTransportTicket' },
                 ]"
               />
               <FilterDropdown

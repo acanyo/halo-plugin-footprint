@@ -129,7 +129,7 @@ public class FootprintQuery extends SortableRequest {
                 .in(ParameterIn.QUERY)
                 .name("organizeStatus")
                 .description(
-                    "missingPhoto / missingTicket / needsAttention"
+                    "missingPhoto / missingTicket / missingTransportTicket / needsAttention"
                 )
                 .implementation(String.class)
                 .required(false))

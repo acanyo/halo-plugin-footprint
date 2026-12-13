@@ -1,13 +1,13 @@
 package cc.lik.footprint.page;
 
 import cc.lik.footprint.dto.BaseConfig;
+import cc.lik.footprint.FootprintAssetRevision;
 import cc.lik.footprint.model.Footprint;
 import cc.lik.footprint.model.FootprintGroup;
 import cc.lik.footprint.model.FootprintWish;
 import cc.lik.footprint.service.FootprintConfigService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.pf4j.PluginWrapper;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.server.ServerRequest;
 import org.springframework.web.reactive.function.server.ServerResponse;
@@ -35,7 +35,7 @@ public class FootprintPageHandler {
     private final TemplateNameResolver templateNameResolver;
     private final ReactiveExtensionClient client;
     private final FootprintConfigService configService;
-    private final PluginWrapper pluginWrapper;
+    private final FootprintAssetRevision assetRevision;
 
     public Mono<ServerResponse> render(ServerRequest request) {
         return configService.getConfigByGroupName()
@@ -104,8 +104,7 @@ public class FootprintPageHandler {
                         model.put("footprints", footprints);
                         model.put("footprintGroups", groups);
                         model.put("footprintWishes", wishes);
-                        model.put("pluginVersion",
-                            pluginWrapper.getDescriptor().getVersion());
+                        model.put("pluginVersion", assetRevision.current());
                         model.put(
                             "travelWallDirect",
                             travelWallRequest

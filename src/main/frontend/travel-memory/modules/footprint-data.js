@@ -49,6 +49,7 @@ export function mapFootprintEntry(entry) {
         zoomLevel: Number(s.zoomLevel) || 12,
         image: s.image || '',
         ticketImage: s.ticketImage || '',
+        transportTicketImages: normalizeTransportTicketImages(s.transportTicketImages),
         ticketTitle: s.ticketTitle || '',
         ticketEnglish: s.ticketEnglish || '',
         ticketSubtitle: s.ticketSubtitle || '',
@@ -63,6 +64,16 @@ export function mapFootprintEntry(entry) {
 export function mapFootprintEntries(entries) {
     return (Array.isArray(entries) ? entries : [])
         .map(mapFootprintEntry)
+        .filter(Boolean);
+}
+
+function normalizeTransportTicketImages(images) {
+    if (!Array.isArray(images)) return [];
+    return images
+        .map(image => {
+            if (typeof image === 'string') return image.trim();
+            return String(image && (image.url || image.src || image.thumbnail) || '').trim();
+        })
         .filter(Boolean);
 }
 

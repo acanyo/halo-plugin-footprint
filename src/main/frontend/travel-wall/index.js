@@ -259,6 +259,13 @@ import {
             photos,
             mainImage,
             ticketImage: spec.ticketImage || '',
+            transportTicketImages: Array.isArray(spec.transportTicketImages)
+                ? spec.transportTicketImages
+                    .map(value => typeof value === 'string'
+                        ? value : value && (value.url || value.src))
+                    .map(value => String(value || '').trim())
+                    .filter(Boolean)
+                : [],
             ticketTitle: spec.ticketTitle || '',
             ticketRoute: spec.ticketRoute || ''
         };
@@ -555,6 +562,8 @@ import {
     let wallYearOpen = false;
     let sceneTickets = [];
     let sceneTicketRects = [];
+    let sceneTransportTickets = [];
+    let sceneTransportTicketRects = [];
     let initialized = false;
     let initializationPromise = null;
     let wallDataPromise = null;
@@ -811,6 +820,7 @@ import {
                 description: footprint.description || '',
                 photos: unique(footprint.photos || []).map(getImageItem),
                 ticketImage: footprint.ticketImage || '',
+                transportTicketImages: [...(footprint.transportTicketImages || [])],
                 ticketTitle: footprint.ticketTitle || '',
                 ticketRoute: footprint.ticketRoute || ''
             });
@@ -876,6 +886,22 @@ import {
                 };
             });
 
+        sceneTransportTickets = data.footprints
+            .slice()
+            .sort((a, b) =>
+                String(b.createTime).localeCompare(String(a.createTime))
+            )
+            .flatMap(footprint =>
+                (footprint.transportTicketImages || []).map((url, index) => ({
+                    key: footprint.key + ':transport-ticket:' + index,
+                    footprintId: footprint.key,
+                    city: footprint.city,
+                    name: footprint.name,
+                    createTime: footprint.createTime,
+                    item: getImageItem(url)
+                }))
+            );
+
         groups.forEach(group => {
             const projected = projectToMap(group.lng, group.lat);
             group.nx = projected.x;
@@ -907,6 +933,8 @@ import {
         groups = [];
         sceneTickets = [];
         sceneTicketRects = [];
+        sceneTransportTickets = [];
+        sceneTransportTicketRects = [];
         state.selectedId = '';
         state.hoveredId = '';
         state.hoveredFootprint = null;
@@ -3670,11 +3698,9 @@ import {
         });
     }
 
-    function ticketLayoutMetrics() {
-        const count = sceneTickets.length;
+    function ticketRailMetrics(count, left) {
         const columnWidth = 104;
         const gapX = 8;
-        const left = BOARD_FRAME + 14;
         const top = BOARD_FRAME + 186;
         const worldHeight = scene ? scene.worldHeight : 0;
         const bottom = worldHeight - BOARD_FRAME - 28;
@@ -3713,7 +3739,32 @@ import {
             reserveWidth: columns
                 ? left + columns * columnWidth +
                     Math.max(0, columns - 1) * gapX + 24
-                : 0
+                : left + 24
+        };
+    }
+
+    function ticketLayoutMetrics() {
+        const stub = ticketRailMetrics(sceneTickets.length, BOARD_FRAME + 14);
+        const transportLeft = stub.left +
+            stub.columns * (stub.columnWidth + stub.gapX) +
+            (stub.columns ? stub.gapX : 0);
+        const transport = ticketRailMetrics(
+            sceneTransportTickets.length,
+            transportLeft
+        );
+        if (stub.columns && transport.columns) {
+            // 两列从同一条水平线开始；单列票数较少时也保持逐行高度齐平。
+            const startY = Math.min(stub.startY, transport.startY);
+            stub.startY = startY;
+            transport.startY = startY;
+        }
+        return {
+            stub,
+            transport,
+            reserveWidth: Math.max(
+                stub.columns ? stub.reserveWidth : 0,
+                transport.columns ? transport.reserveWidth : 0
+            )
         };
     }
 
@@ -4754,6 +4805,7 @@ import {
             });
         }
         sceneTickets.forEach(ticket => addItem(ticket.item));
+        sceneTransportTickets.forEach(ticket => addItem(ticket.item));
 
         queuedImages = ordered.length;
         finishedImages = ordered.filter(item =>
@@ -5876,12 +5928,11 @@ import {
         }
     }
 
-    function paintSceneTickets(target) {
-        sceneTicketRects = [];
-        if (!sceneTickets.length) return;
+    function paintTicketRail(target, entries, metrics, kind, rects) {
+        rects.length = 0;
+        if (!entries.length || !metrics.columns) return;
         const palette = theme();
         const board = scene.boardRect;
-        const metrics = ticketLayoutMetrics();
         const left = board.x + metrics.left;
         const gapX = metrics.gapX;
         const columnWidth = metrics.columnWidth;
@@ -5890,7 +5941,7 @@ import {
         const cellHeight = metrics.cellHeight;
         const startY = board.y + (scene.topExtension || 0) + metrics.startY;
 
-        sceneTickets.forEach((ticket, index) => {
+        entries.forEach((ticket, index) => {
             const item = ticket.item;
             const column = Math.floor(index / rows);
             const row = index % rows;
@@ -5936,14 +5987,12 @@ import {
                     drawWidth,
                     drawHeight
                 );
-                target.strokeStyle = 'rgba(44, 31, 21, 0.22)';
-                target.lineWidth = 0.55;
-                target.strokeRect(drawX, drawY, drawWidth, drawHeight);
-                sceneTicketRects.push({
+                rects.push({
                     key: ticket.key,
+                    footprintId: ticket.footprintId,
                     city: ticket.city,
                     item,
-                    kind: 'ticket',
+                    kind,
                     footprint: ticket.name,
                     createTime: ticket.createTime,
                     centerX,
@@ -5974,11 +6023,12 @@ import {
                     0,
                     0
                 );
-                sceneTicketRects.push({
+                rects.push({
                     key: ticket.key,
+                    footprintId: ticket.footprintId,
                     city: ticket.city,
                     item,
-                    kind: 'ticket',
+                    kind,
                     footprint: ticket.name,
                     createTime: ticket.createTime,
                     centerX,
@@ -5994,8 +6044,27 @@ import {
         });
     }
 
+    function paintSceneTickets(target) {
+        const metrics = ticketLayoutMetrics();
+        paintTicketRail(
+            target,
+            sceneTickets,
+            metrics.stub,
+            'ticket',
+            sceneTicketRects
+        );
+        paintTicketRail(
+            target,
+            sceneTransportTickets,
+            metrics.transport,
+            'transportTicket',
+            sceneTransportTicketRects
+        );
+    }
+
     function ensureSceneTicketCache() {
-        if (!scene || !sceneReady || imagesLoading() || !sceneTickets.length) {
+        if (!scene || !sceneReady || imagesLoading() ||
+            (!sceneTickets.length && !sceneTransportTickets.length)) {
             return null;
         }
         const board = scene.boardRect;
@@ -6014,6 +6083,8 @@ import {
         const key = [
             state.theme,
             layoutVersion,
+            sceneTickets.length,
+            sceneTransportTickets.length,
             rect.width,
             rect.height,
             scale
@@ -6038,8 +6109,9 @@ import {
     }
 
     function drawSceneTickets() {
-        if (!sceneTickets.length) {
+        if (!sceneTickets.length && !sceneTransportTickets.length) {
             sceneTicketRects = [];
+            sceneTransportTicketRects = [];
             return;
         }
         const cache = ensureSceneTicketCache();
@@ -7458,6 +7530,20 @@ import {
 
     function hitTest(point) {
         const world = screenToWorld(point);
+        for (let index = sceneTransportTicketRects.length - 1; index >= 0; index--) {
+            const ticket = sceneTransportTicketRects[index];
+            if (!pointInRotatedRect(world, ticket)) continue;
+            return {
+                group: {
+                    id: 'transport-ticket:' + ticket.key,
+                    city: ticket.city || '车票'
+                },
+                photo: null,
+                ticket,
+                footprintCluster: null,
+                pin: false
+            };
+        }
         for (let index = sceneTicketRects.length - 1; index >= 0; index--) {
             const ticket = sceneTicketRects[index];
             if (!pointInRotatedRect(world, ticket)) continue;
@@ -7727,7 +7813,12 @@ import {
     }
 
     function footprintPreviewPhotos(rectangle, group) {
-        if (!rectangle || rectangle.kind === 'ticket' || !group) return [];
+        if (!rectangle || !group) return [];
+        if (rectangle.kind === 'transportTicket') {
+            // 车票只放大当前点击的这一张，不跨同站其他车票切换。
+            return [rectangle];
+        }
+        if (rectangle.kind === 'ticket') return [];
         const footprintId = rectangle.footprintId;
         const footprint = (group.footprints || []).find(item =>
             item.key === footprintId
@@ -7834,6 +7925,13 @@ import {
     }
 
     function renderPreviewPhoto(rectangle) {
+        const ticketLike = rectangle && (
+            rectangle.kind === 'ticket' ||
+            rectangle.kind === 'transportTicket'
+        );
+        preview.classList.toggle('is-ticket', ticketLike);
+        preview.classList.toggle('is-transport-ticket',
+            !!rectangle && rectangle.kind === 'transportTicket');
         state.previewPhoto = rectangle;
         previewImageReady = false;
         previewImage.classList.remove('is-ready');
@@ -7855,7 +7953,9 @@ import {
         const hasSequence = state.previewPhotos.length > 1;
         previewMeta.textContent =
             state.previewGroup.city + '，' + formatDate(rectangle.createTime) +
-            (rectangle.kind === 'ticket' ? '，票根' : '') +
+            (rectangle.kind === 'ticket'
+                ? '，票根'
+                : rectangle.kind === 'transportTicket' ? '，车票' : '') +
             (hasSequence
                 ? '，' + (state.previewIndex + 1) + ' / ' +
                     state.previewPhotos.length
@@ -8133,6 +8233,8 @@ import {
             'is-content-visible',
             'is-closing'
         );
+        preview.classList.remove('is-ticket');
+        preview.classList.remove('is-transport-ticket');
         preview.setAttribute('aria-hidden', 'true');
         previewImage.removeAttribute('src');
         previewThumbCanvas.hidden = true;

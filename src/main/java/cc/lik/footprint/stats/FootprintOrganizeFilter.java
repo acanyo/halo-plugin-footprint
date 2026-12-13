@@ -11,6 +11,7 @@ public final class FootprintOrganizeFilter {
 
     public static final String MISSING_PHOTO = "missingPhoto";
     public static final String MISSING_TICKET = "missingTicket";
+    public static final String MISSING_TRANSPORT_TICKET = "missingTransportTicket";
     public static final String NEEDS_ATTENTION = "needsAttention";
 
     private FootprintOrganizeFilter() {
@@ -26,10 +27,12 @@ public final class FootprintOrganizeFilter {
         Footprint.FootprintSpec spec = footprint.getSpec();
         boolean missingPhoto = !hasPhoto(spec);
         boolean missingTicket = isBlank(spec.getTicketImage());
+        boolean missingTransportTicket = !hasTransportTicket(spec);
         return switch (status) {
             case MISSING_PHOTO -> missingPhoto;
             case MISSING_TICKET -> missingTicket;
-            case NEEDS_ATTENTION -> missingPhoto || missingTicket;
+            case MISSING_TRANSPORT_TICKET -> missingTransportTicket;
+            case NEEDS_ATTENTION -> missingPhoto || missingTicket || missingTransportTicket;
             default -> true;
         };
     }
@@ -42,6 +45,11 @@ public final class FootprintOrganizeFilter {
         return images != null && images.stream().anyMatch(image ->
             image != null && !isBlank(image.getUrl())
         );
+    }
+
+    private static boolean hasTransportTicket(Footprint.FootprintSpec spec) {
+        List<String> images = spec.getTransportTicketImages();
+        return images != null && images.stream().anyMatch(image -> !isBlank(image));
     }
 
     private static boolean isBlank(String value) {

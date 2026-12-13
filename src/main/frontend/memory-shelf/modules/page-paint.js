@@ -272,6 +272,88 @@ function paintPage(canvas, spec) {
         ctx.fillText(spec.statsLine || '', tc, h - 52);
     }
 
+    // 车票页：与足迹照片彻底分开，独自一页展示这趟行程的全部车票。
+    else if (spec.kind === 'tickets') {
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = accent;
+        ctx.font = TYPE.label;
+        ctx.fillText('车票', M.left, 58);
+        ctx.fillStyle = ink;
+        ctx.font = fitFont(ctx, spec.title || '', innerW - 8, [34, 30, 26, 22]);
+        ctx.fillText(spec.title || '', M.left, 102);
+        var ticketMeta = [spec.kicker, spec.date, spec.address]
+            .filter(Boolean)
+            .join('，');
+        if (ticketMeta) {
+            ctx.fillStyle = muted;
+            ctx.font = TYPE.tiny;
+            ctx.fillText(trim(ctx, ticketMeta, innerW), M.left, 126);
+        }
+
+        var tickets = (spec.tickets || []).filter(function (ticket) {
+            return ticket && ticket.url;
+        });
+        spec.ticketHits = [];
+        var ticketTop = 160;
+        var ticketBottom = h - 56;
+        var ticketAreaW = innerW;
+        var ticketAreaH = Math.max(160, ticketBottom - ticketTop);
+        var sample = tickets.length ? tickets[0].image : null;
+        var sampleW = (sample && sample.naturalWidth) || 2;
+        var sampleH = (sample && sample.naturalHeight) || 1;
+        var fit = Math.min(ticketAreaW / sampleW, ticketAreaH / sampleH);
+        var cardW = sampleW * fit;
+        var cardH = sampleH * fit;
+        var cardX = M.left + (innerW - cardW) / 2;
+        var cardY = ticketTop + (ticketAreaH - cardH) / 2;
+        var visibleBack = Math.min(3, Math.max(0, tickets.length - 1));
+
+        var drawTicketPageCard = function (ticket, offset) {
+            var x = cardX + offset * 8;
+            var y = cardY + offset * 5;
+            ctx.save();
+            if (ticket.image) {
+                // 车票 PNG 自带透明撕口与圆角；不能再垫矩形底色，否则叠放时
+                // 后层车票的米白矩形会从透明区域露出来，右下角形成白块。
+                ctx.shadowColor = 'rgba(59,49,40,0.18)';
+                ctx.shadowBlur = 6;
+                ctx.shadowOffsetX = 2;
+                ctx.shadowOffsetY = 3;
+                ctx.drawImage(ticket.image, x, y, cardW, cardH);
+            } else {
+                ctx.fillStyle = 'rgba(246,238,218,0.99)';
+                ctx.fillRect(x, y, cardW, cardH);
+                ctx.fillStyle = 'rgba(127,92,61,0.14)';
+                ctx.fillRect(x + 12, y + 12, cardW - 24, cardH - 24);
+                ctx.fillStyle = muted;
+                ctx.font = TYPE.tiny;
+                ctx.fillText('车票加载中', x + 18, y + cardH / 2 + 4);
+                ctx.strokeStyle = 'rgba(59,49,40,0.24)';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(x + 0.5, y + 0.5, cardW - 1, cardH - 1);
+            }
+            ctx.restore();
+        };
+
+        for (var tbi = visibleBack; tbi >= 1; tbi -= 1) {
+            drawTicketPageCard(tickets[Math.min(tbi, tickets.length - 1)], tbi);
+        }
+        if (tickets.length) drawTicketPageCard(tickets[0], 0);
+        spec.ticketHits.push({
+            x: cardX,
+            y: cardY,
+            w: cardW + visibleBack * 8,
+            h: cardH + visibleBack * 5,
+            index: 0
+        });
+        ctx.textAlign = 'center';
+        ctx.fillStyle = muted;
+        ctx.font = TYPE.tiny;
+        ctx.fillText('点击车票查看全部', w / 2, h - 32);
+        ctx.textAlign = 'left';
+    }
+
     // 足迹点页：和城市扉页同族，但多一段**描述** —— 标题 + 日期/地址 + 描述 + 卷首图
     else if (spec.kind === 'spot') {
         ctx.textAlign = 'left';

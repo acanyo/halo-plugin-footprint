@@ -34,6 +34,19 @@ export function unwrapAttachmentImageUrl(value: unknown): string {
 }
 
 /**
+ * 多图附件字段统一取成有序 URL 数组。
+ *
+ * FormKit 可能返回字符串、单对象或这些值组成的数组；车票图片要保留原始
+ * 地址（与票根一致），因此这里只解包，不主动去掉图片处理后缀。
+ */
+export function unwrapAttachmentImageUrls(value: unknown): string[] {
+  const values = Array.isArray(value) ? value : [value];
+  return values
+    .map((item) => unwrapAttachmentImageUrl(item))
+    .filter(Boolean);
+}
+
+/**
  * 归一化附件 URL：去掉图片处理后缀，保留查询串与锚点。
  *
  * 注意只用于「主图 / 图片墙」；票根图片要原样保存后缀（见编辑窗的注释），

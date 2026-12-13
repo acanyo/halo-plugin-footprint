@@ -102,6 +102,12 @@ public class Footprint extends AbstractExtension {
         private String ticketImage;
 
         /**
+         * 车票图片（实际乘坐的火车票、机票、汽车票等，与纪念票根无关）
+         */
+        @Schema(description = "车票图片URL列表，按展示顺序保存")
+        private List<String> transportTicketImages;
+
+        /**
          * 图片墙图片
          */
         @Schema(description = "图片墙图片及显示顺序")

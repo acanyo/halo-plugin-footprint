@@ -15,13 +15,15 @@ import { openAlbum } from './album.js';
 import { playCue } from './audio.js';
 import { INSPECT_PITCH_MAX, book } from './book-rig.js';
 import { prepareBookPages } from './book-open.js';
+import { openTicketFan } from './ticket-fan.js';
 import {
     turnToPage,
     settleTurnNow,
     beginPageTurn,
     dragPageTurn,
     settlePageTurn,
-    pickRowHit
+    pickRowHit,
+    pickTicketHit
 } from './page-turn.js';
 import {
     frameSubject,
@@ -121,6 +123,11 @@ function onBookClick(event) {
     // 封面不接受点击开合：翻书只用拖拽（用户明确要求去掉点击效果）。
     // 合着的时候点在书上什么都不做，避免误触把书打开。
     if (state.bookOpen < 0.85) return;
+    var ticketHit = pickTicketHit(event);
+    if (ticketHit && ticketHit.spec.tickets && ticketHit.spec.tickets.length) {
+        openTicketFan(ticketHit.spec.tickets, ticketHit.index);
+        return;
+    }
     var hit = pickRowHit(event);
     if (hit) {
         // 用命中的那一页去找城市（可能是左页的城市章节，也可能是右页的目录）。

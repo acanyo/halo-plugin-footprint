@@ -3,6 +3,7 @@ import {
   normalizeAttachmentImageUrl,
   normalizeGalleryImagesForEditor,
   unwrapAttachmentImageUrl,
+  unwrapAttachmentImageUrls,
 } from "@/utils/attachment";
 
 describe("unwrapAttachmentImageUrl", () => {
@@ -54,6 +55,19 @@ describe("normalizeAttachmentImageUrl", () => {
     expect(normalizeAttachmentImageUrl("https://a.com/file.txt!w100")).toBe(
       "https://a.com/file.txt!w100",
     );
+  });
+});
+
+describe("unwrapAttachmentImageUrls", () => {
+  it("保留多图顺序并过滤空值", () => {
+    expect(
+      unwrapAttachmentImageUrls([
+        "https://a.com/a.jpg!w200",
+        { url: "https://a.com/b.png" },
+        "",
+        null,
+      ]),
+    ).toEqual(["https://a.com/a.jpg!w200", "https://a.com/b.png"]);
   });
 });
 

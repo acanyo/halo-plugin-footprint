@@ -2,7 +2,6 @@ package cc.lik.footprint;
 
 import cc.lik.footprint.dto.BaseConfig;
 import lombok.RequiredArgsConstructor;
-import org.pf4j.PluginWrapper;
 import org.springframework.stereotype.Component;
 import org.springframework.util.PropertyPlaceholderHelper;
 import org.thymeleaf.context.ITemplateContext;
@@ -35,7 +34,7 @@ public class FootprintHeadProcessor implements TemplateHeadProcessor {
     private static final String GROUPS_DIRECT_KEY = "groupsDirect";
     private static final String GROUPS_MAP_REQUEST_KEY = "groupsMapRequest";
 
-    private final PluginWrapper pluginWrapper;
+    private final FootprintAssetRevision assetRevision;
 
     @Override
     public Mono<Void> process(ITemplateContext context, IModel model,
@@ -52,7 +51,7 @@ public class FootprintHeadProcessor implements TemplateHeadProcessor {
         final IModelFactory modelFactory = context.getModelFactory();
 
         Properties properties = new Properties();
-        properties.setProperty("version", pluginWrapper.getDescriptor().getVersion());
+        properties.setProperty("version", assetRevision.current());
 
         if (Boolean.TRUE.equals(context.getVariable(GROUPS_DIRECT_KEY))) {
             String groupsScript = PROPERTY_PLACEHOLDER_HELPER.replacePlaceholders("""

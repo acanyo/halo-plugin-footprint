@@ -21,7 +21,7 @@ import {
   validateFootprintForm,
   validateGalleryOrders,
 } from "@/utils/footprint-form";
-import { unwrapAttachmentImageUrl } from "@/utils/attachment";
+import { unwrapAttachmentImageUrl, unwrapAttachmentImageUrls } from "@/utils/attachment";
 import { useGalleryImages } from "@/composables/useGalleryImages";
 import MapPickerModal from "./MapPickerModal.vue";
 import FootprintFormBasics from "./FootprintFormBasics.vue";
@@ -58,6 +58,7 @@ const initialFormState: Footprint = {
     footprintType: "旅游",
     image: "",
     ticketImage: "",
+    transportTicketImages: [],
     galleryImages: [],
     article: "",
     zoomLevel: "14",
@@ -135,6 +136,8 @@ watch(
   (footprint) => {
     if (footprint) {
       formState.value = deepClone(footprint);
+      formState.value.spec.transportTicketImages =
+        unwrapAttachmentImageUrls(formState.value.spec.transportTicketImages);
       createTime.value = toDatetimeLocal(formState.value.spec.createTime);
       gallery.loadFromFootprint(formState.value.spec.galleryImages);
     } else {
@@ -199,11 +202,13 @@ async function handleReparse() {
   }
 }
 
-/** 组装提交数据：图片墙换成 {url, order}，票根只解包附件对象、保留处理后缀。 */
+/** 组装提交数据：图片墙换成 {url, order}，票根和车票只解包附件对象、保留处理后缀。 */
 function buildSubmitState(): Footprint {
   const submitState = deepClone(formState.value);
   submitState.spec.galleryImages = gallery.toSubmit();
   submitState.spec.ticketImage = unwrapAttachmentImageUrl(submitState.spec.ticketImage);
+  submitState.spec.transportTicketImages =
+    unwrapAttachmentImageUrls(submitState.spec.transportTicketImages);
   return submitState;
 }
 

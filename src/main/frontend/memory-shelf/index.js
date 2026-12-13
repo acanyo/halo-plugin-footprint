@@ -22,6 +22,7 @@ import { pageStep } from './modules/shelf-scene.js';
 import { $, enabled } from './modules/utils.js';
 import { setActive } from './modules/shelf-interaction.js';
 import { open, close, onKeydown, syncEntry, isBooksView, initDeepLink } from './modules/overlay.js';
+import { backToShelf } from './modules/chapters.js';
 import { bindAudioControls } from './modules/audio.js';
 import { applyAccentToDocument } from '../shared/accent.js';
 import { featureEntryEnabled } from '../shared/feature-flags.js';
@@ -59,7 +60,12 @@ function init() {
             open();
         });
     }
-    if (els.back) els.back.addEventListener('click', close);
+    if (els.back) {
+        els.back.addEventListener('click', function () {
+            if (state.mode === 'book') backToShelf();
+            else close();
+        });
+    }
     if (els.prev) {
         els.prev.addEventListener('click', function () { setActive(state.active - pageStep()); });
     }

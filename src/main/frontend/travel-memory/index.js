@@ -19,7 +19,8 @@ import {
 import {
     lightbox,
     closeLightbox,
-    setLightboxDeps
+    setLightboxDeps,
+    openImageLightbox
 } from './modules/lightbox.js';
 import { setTdtTerrainDeps, initTdtTerrain } from './modules/tdt-terrain.js';
 import {
@@ -798,6 +799,8 @@ setInsightDeps({ footprints: () => FOOTPRINTS, cityList: () => cityListSnapshot(
         // 取图：画廊优先、主图兜底；拿到的是原图 URL，缩略要再过 cityCardImageUrl
         cityWallImages: (fp) => cityWallImages(fp),
         cityCardImageUrl: (url) => cityCardImageUrl(url),
+        openImageLightbox: (items, index, triggerBtn, fallbackCaption) =>
+            openImageLightbox(items, index, triggerBtn, fallbackCaption),
         // 跨域图要进 canvas / WebGL 必须先转同源代理地址，否则画布被污染、贴图会失败
         canvasSafeImageUrl: (url) => canvasSafeImageUrl(url),
         // 覆盖层控制：书架全屏不透明，打开时要停掉地球渲染省 GPU

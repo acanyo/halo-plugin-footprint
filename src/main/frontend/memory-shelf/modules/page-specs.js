@@ -59,11 +59,28 @@ export function bookPageSpecs(book) {
                     .map(function (im) { return im && im.url; })
                     .filter(Boolean);
             } catch (e) { urls = []; }
+            var ticketUrls = Array.isArray(fp && fp.transportTicketImages)
+                ? fp.transportTicketImages
+                    .map(function (url) { return String(url || '').trim(); })
+                    .filter(Boolean)
+                : [];
             var item = {
                 name: fp && fp.name ? String(fp.name) : '未命名足迹',
                 time: fp && fp.createTime ? formatDate(fp.createTime) : '',
                 address: fp && fp.address ? String(fp.address) : '',
                 desc: fp && fp.description ? String(fp.description) : '',
+                tickets: ticketUrls.map(function (url) {
+                    return {
+                        url: url,
+                        image: null,
+                        caption: [
+                            city.name,
+                            fp && fp.name ? String(fp.name) : '未命名足迹',
+                            fp && fp.createTime ? formatDate(fp.createTime) : '',
+                            '车票'
+                        ].filter(Boolean).join('，')
+                    };
+                }),
                 shots: urls.map(function (url, k) {
                     return {
                         url: url,
@@ -193,6 +210,21 @@ export function bookPageSpecs(book) {
                 headLeft: book.name, headRight: block.city.name,
                 city: block.city, cityPage: block.firstPage
             });
+            if (item.tickets.length) {
+                pages.push({
+                    kind: 'tickets',
+                    title: item.name,
+                    kicker: block.city.name,
+                    spotName: item.name,
+                    date: item.time,
+                    address: item.address,
+                    tickets: item.tickets,
+                    headLeft: book.name,
+                    headRight: block.city.name,
+                    city: block.city,
+                    cityPage: block.firstPage
+                });
+            }
             for (var pi = 0; pi < item.shots.length || pi === 0; pi += BOOK_ALBUM_PER_PAGE) {
                 var shotSlice = item.shots.slice(pi, pi + BOOK_ALBUM_PER_PAGE);
                 if (!shotSlice.length) break;

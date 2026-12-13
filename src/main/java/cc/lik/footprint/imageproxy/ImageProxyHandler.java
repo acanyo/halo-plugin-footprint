@@ -76,7 +76,7 @@ public class ImageProxyHandler {
             .flatMap(hosts -> hosts.contains(normalizedHost)
                 ? fetchImage(uri)
                 : ServerResponse.status(HttpStatus.FORBIDDEN)
-                    .bodyValue("只允许代理本站票根里出现过的图片"));
+                    .bodyValue("只允许代理本站足迹里出现过的图片"));
     }
 
     private Mono<Set<String>> allowedImageHosts() {
@@ -94,6 +94,9 @@ public class ImageProxyHandler {
                     var spec = footprint.getSpec();
                     collectHost(hosts, spec.getTicketImage());
                     collectHost(hosts, spec.getImage());
+                    if (spec.getTransportTicketImages() != null) {
+                        spec.getTransportTicketImages().forEach(value -> collectHost(hosts, value));
+                    }
                     if (spec.getGalleryImages() != null) {
                         spec.getGalleryImages().forEach(image -> collectHost(hosts, image.getUrl()));
                     }

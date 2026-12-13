@@ -97,7 +97,7 @@ const emit = defineEmits<{
   <section class="fp-form-section">
     <header>
       <h3>图片</h3>
-      <p>封面用于标记与卡片；票根进入票根册；图片墙按拖拽顺序展示。</p>
+      <p>封面用于标记与卡片；票根进入票根册；车票用于世界这本书与记忆墙；图片墙按拖拽顺序展示。</p>
     </header>
     <div>
       <FormKit v-model="spec.image" type="attachment" name="image" label="足迹图片" />
@@ -107,6 +107,17 @@ const emit = defineEmits<{
         name="ticketImage"
         label="票根图片"
         help="每个足迹最多上传一张票根，票根墙只展示已配置票根的足迹"
+      />
+      <FormKit
+        v-model="spec.transportTicketImages"
+        type="attachment"
+        name="transportTicketImages"
+        label="车票图片"
+        :accepts="['image/*']"
+        :multiple="true"
+        width="140px"
+        aspect-ratio="1/1"
+        help="记录实际乘坐的火车票、机票或汽车票，可上传多张并拖动排序；首张作为封面"
       />
       <FormKit
         v-model="galleryImageUrls"

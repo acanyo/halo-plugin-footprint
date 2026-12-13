@@ -16,6 +16,7 @@ import { backToChapters, turnAlbum, stepPhoto, hidePhoto, photoOpen } from './al
 import { book } from './book-rig.js';
 import { bookSpreads } from './book-open.js';
 import { turnToPage, turnBookPage, exitBookMode, beginClose } from './page-turn.js';
+import { closeTicketFan, isTicketFanOpen, stepTicketFan } from './ticket-fan.js';
 import { featureEntryEnabled } from '../../shared/feature-flags.js';
 
 // ---------------- 开关与键盘 ----------------
@@ -64,8 +65,26 @@ export function setHeader(title, intro, crumb) {
         }
     }
     if (els.intro) els.intro.textContent = intro;
+    syncBackButton();
     // 标题变化 = 层级切换，一并播报给读屏
     if (title) announce(title + (intro ? '。' + intro : ''));
+}
+
+function syncBackButton() {
+    if (!els.back) return;
+    var inBook = state.mode === 'book';
+    if (els.back.dataset.mode !== (inBook ? 'book' : 'shelf')) {
+        els.back.dataset.mode = inBook ? 'book' : 'shelf';
+        els.back.innerHTML = inBook
+            ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+              'stroke-width="1.5" stroke-linecap="round" aria-hidden="true">' +
+              '<path d="m14.5 6-6 6 6 6"/></svg><span>返回书架</span>'
+            : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+              'stroke-width="1.5" stroke-linecap="round" aria-hidden="true">' +
+              '<path d="M6 6l12 12M18 6L6 18"/></svg><span>关闭</span>';
+    }
+    els.back.setAttribute('aria-label',
+        inBook ? '返回世界这本书书架' : '关闭世界这本书');
 }
 
 // 这里原本有一颗顶栏的「‹ 返回城市章节」（只在旅行相册里出现）。它和页内
@@ -136,6 +155,7 @@ export function close() {
 
 function closeNow() {
     if (!els.root || !els.root.classList.contains('show')) return;
+    closeTicketFan(false);
     // 先把页面级的东西复原。这一步放在最前面：万一后面的退出动画/清理
     // 中途抛错，也不会把 body 上的类留着 —— 那会让整个页面顶栏消失、
     // 布局错乱，也就是「关闭后整个页面样式出问题」。
@@ -210,6 +230,20 @@ export function onKeydown(event) {
     // 挂在 document 上：视图重绘会把焦点元素换掉，焦点掉回 body 之后
     // 挂在覆盖层上的监听就收不到按键了（Esc 会彻底失灵）。
     if (!els.root || !els.root.classList.contains('show')) return;
+    if (isTicketFanOpen()) {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            closeTicketFan();
+        } else if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            stepTicketFan(-1);
+        } else if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            stepTicketFan(1);
+        }
+        return;
+    }
     if (event.key === 'Escape') {
         event.stopPropagation();
         onEscape();

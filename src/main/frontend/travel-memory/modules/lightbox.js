@@ -37,8 +37,11 @@ const lightboxRetry = document.getElementById('lightboxRetry');
 let lightboxFp = null;
 let lightboxIndex = 0;
 let lightboxTriggerBtn = null;
+let lightboxItems = null;
+let lightboxFallbackCaption = '';
 
 function lightboxImages() {
+    if (lightboxItems) return lightboxItems;
     return lightboxFp ? deps.cityWallImages(lightboxFp) : [];
 }
 
@@ -73,14 +76,40 @@ function renderLightboxImage() {
     lightboxNext.hidden = single;
     lightboxCount.textContent = (lightboxIndex + 1) + ' / ' + imgs.length;
     lightboxCaption.textContent = img.caption ||
-        (lightboxFp.name + (lightboxFp.createTime ? '，' + deps.formatLightboxDate(lightboxFp.createTime) : ''));
+        lightboxFallbackCaption ||
+        ((lightboxFp && lightboxFp.name) || '') +
+            (lightboxFp && lightboxFp.createTime
+                ? '，' + deps.formatLightboxDate(lightboxFp.createTime)
+                : '');
     loadLightboxImage(img.url);
     preloadLightboxNeighbors();
 }
 
 export function openLightbox(fp, index, triggerBtn) {
     lightboxFp = fp;
+    lightboxItems = null;
+    lightboxFallbackCaption = '';
     lightboxIndex = index;
+    lightboxTriggerBtn = triggerBtn || null;
+    lightbox.classList.add('show');
+    deps.setOverlayHidden(lightbox, false);
+    document.getElementById('lightboxClose').focus();
+    renderLightboxImage();
+}
+
+/** 打开调用方提供的任意图片序列；用于《世界这本书》里的车票票夹。 */
+export function openImageLightbox(items, index, triggerBtn, fallbackCaption) {
+    const normalized = (Array.isArray(items) ? items : [])
+        .filter(item => item && item.url)
+        .map(item => ({
+            url: item.url,
+            caption: String(item.caption || '')
+        }));
+    if (!normalized.length) return;
+    lightboxFp = null;
+    lightboxItems = normalized;
+    lightboxFallbackCaption = String(fallbackCaption || '');
+    lightboxIndex = Math.max(0, Math.min(normalized.length - 1, Number(index) || 0));
     lightboxTriggerBtn = triggerBtn || null;
     lightbox.classList.add('show');
     deps.setOverlayHidden(lightbox, false);
@@ -99,6 +128,8 @@ export function closeLightbox(returnFocus = true) {
     }
     lightboxTriggerBtn = null;
     lightboxFp = null;
+    lightboxItems = null;
+    lightboxFallbackCaption = '';
 }
 
 export function switchLightbox(delta) {

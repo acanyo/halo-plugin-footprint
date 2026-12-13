@@ -24,6 +24,7 @@ export interface FootprintSpec {
   footprintType?: string;
   image?: string;
   ticketImage?: string;
+  transportTicketImages?: string[];
   galleryImages?: GalleryImage[] | string[];
   article?: string;
   metadataNames?: [];
@@ -186,7 +187,11 @@ export interface FootprintList {
   totalPages: number;
 }
 
-export type FootprintOrganizeStatus = "missingPhoto" | "missingTicket" | "needsAttention";
+export type FootprintOrganizeStatus =
+  | "missingPhoto"
+  | "missingTicket"
+  | "missingTransportTicket"
+  | "needsAttention";
 
 export type FootprintImportStatus = "valid" | "duplicate" | "invalid" | "success" | "failed";
 

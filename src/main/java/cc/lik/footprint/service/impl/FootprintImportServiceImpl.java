@@ -392,6 +392,7 @@ public class FootprintImportServiceImpl implements FootprintImportService {
         spec.setFootprintType(item.getFootprintType());
         spec.setImage("");
         spec.setTicketImage("");
+        spec.setTransportTicketImages(List.of());
         spec.setGalleryImages(List.of());
         spec.setProvince(item.getProvince());
         spec.setCity(item.getCity());

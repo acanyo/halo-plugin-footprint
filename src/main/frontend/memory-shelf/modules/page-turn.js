@@ -517,3 +517,43 @@ export function pickRowHit(event) {
     }
     return null;
 }
+
+// 足迹点页上的车票票夹命中：返回这一页和票夹的首张。
+// 页面坐标同样是 400×564 的逻辑版面，与目录行命中保持一致。
+export function pickTicketHit(event) {
+    if (!book || !shelf || state.mode !== 'book') return null;
+    var rect = els.stage.getBoundingClientRect();
+    var pointer = new shelf.THREE.Vector2(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    shelf.raycaster.setFromCamera(pointer, shelf.camera);
+    var candidates = [
+        { leaf: book.leaves[state.bookSpread], face: 'front',
+          pageIndex: 1 + state.bookSpread * 2 },
+        { leaf: book.leaves[state.bookSpread - 1], face: 'back',
+          pageIndex: state.bookSpread * 2 }
+    ];
+    for (var i = 0; i < candidates.length; i += 1) {
+        var c = candidates[i];
+        var spec = (state.bookPages || [])[c.pageIndex];
+        if (!c.leaf || !spec || !spec.ticketHits || !spec.ticketHits.length) continue;
+        var mesh = c.leaf[c.face] && c.leaf[c.face].mesh;
+        if (!mesh) continue;
+        var hits = shelf.raycaster.intersectObject(mesh, false);
+        if (!hits.length || !hits[0].uv) continue;
+        var x = hits[0].uv.x * 400;
+        var y = (1 - hits[0].uv.y) * 564;
+        var ticketHit = spec.ticketHits.find(function (area) {
+            return x >= area.x && x <= area.x + area.w &&
+                y >= area.y && y <= area.y + area.h;
+        });
+        if (ticketHit) {
+            return {
+                spec: spec,
+                index: ticketHit.index || 0
+            };
+        }
+    }
+    return null;
+}
