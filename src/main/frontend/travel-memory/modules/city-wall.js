@@ -59,6 +59,8 @@ export const cityWallProvinceFilter = document.getElementById('cityWallProvinceF
 const CITY_WALL_VIEW = 'city';
 const CITY_WALL_PATH = '/footprints?view=city';
 const cityWallMobileMenuQuery = window.matchMedia('(max-width: 720px)');
+const cityWallFinePointerQuery = window.matchMedia('(hover: hover) and (pointer: fine)');
+const cityWallCoarsePointerQuery = window.matchMedia('(hover: none), (pointer: coarse)');
 // 只看某个省（从足迹洞察的省份排行点进来）；关闭卡片墙时自动清掉
 let cityWallProvinceFilterName = '';
 
@@ -218,8 +220,8 @@ export function setGlobeRenderLoop(running) {
 }
 
 // 封面图限量解码队列：滚动时一次只解码少数图片，避免栅格线程被批量解码占满
-const CITY_WALL_COVER_CONCURRENCY = 3;   // 同时解码/加载的封面数
-const CITY_WALL_COVER_MARGIN = 700;      // 提前加载的距离（px）
+const CITY_WALL_COVER_CONCURRENCY = cityWallCoarsePointerQuery.matches ? 2 : 3;
+const CITY_WALL_COVER_MARGIN = cityWallCoarsePointerQuery.matches ? 300 : 700;
 const cityWallCoverQueue = [];
 let cityWallCoverLoading = 0;
 let cityWallCoverObserver = null;
@@ -508,7 +510,9 @@ export function renderCityWall() {
             media.appendChild(cover);
         }
         // 轮播后续图：不参与首图限量队列，hover 时再按需加载（最多共 3 张）
-        if (card.previews.length > 1 && featureEnabled('cityCardHoverCarousel')) {
+        if (card.previews.length > 1 &&
+            cityWallFinePointerQuery.matches &&
+            featureEnabled('cityCardHoverCarousel')) {
             card.previews.slice(1).forEach(url => {
                 const extra = document.createElement('img');
                 extra.className = 'city-wall-card-preview';

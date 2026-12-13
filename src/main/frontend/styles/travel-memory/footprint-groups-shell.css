@@ -12,6 +12,11 @@ body.footprint-groups-open #pageIntro {
     pointer-events: none;
 }
 
+body.footprint-groups-open {
+    overflow: hidden;
+    overscroll-behavior: none;
+}
+
 #footprintGroupsView {
     --group-bg: #f3f3f1;
     --group-bg-deep: #e9e9e6;

@@ -400,6 +400,11 @@
                 padding: 6px;
                 border-radius: 14px;
             }
+            .city-wall-card-wrap {
+                content-visibility: auto;
+                contain-intrinsic-size: auto 260px;
+                contain: layout style;
+            }
             .city-wall-card-media {
                 border-radius: 10px;
             }
@@ -452,7 +457,17 @@
             }
         }
         /* 触屏没有悬停：去掉上浮与放大，只留按下反馈 */
-        @media (hover: none) {
+        @media (hover: none), (pointer: coarse) {
+            .city-wall-top::before {
+                background: var(--fp-glass-strong);
+                -webkit-backdrop-filter: none;
+                backdrop-filter: none;
+            }
+            .city-wall-card-tickets {
+                background: var(--cw-photo-chip-hover);
+                -webkit-backdrop-filter: none;
+                backdrop-filter: none;
+            }
             .city-wall-card:hover {
                 transform: none;
                 box-shadow: var(--fp-shadow);

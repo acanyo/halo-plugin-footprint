@@ -1332,6 +1332,10 @@ function renderListItems(options = {}) {
 function bindMobileListTools(list) {
     const shell = list?.closest('.group-library-shell');
     if (!shell) return;
+    if (!window.matchMedia('(max-width: 760px)').matches) {
+        shell.classList.remove('is-compact');
+        return;
+    }
     const top = shell.querySelector('.group-library-rail .group-library-top');
     const filterbar = shell.querySelector('.group-library-filterbar');
     const filters = shell.querySelector('.group-library-filters');
@@ -2223,7 +2227,7 @@ function renderDetail() {
                     ? '返回未来足迹'
                     : (activeFromMap ? '返回地图' : '全部旅途集')}</span>
             </button>
-            <div id="groupDetailCompactTitle" class="group-detail-compact-title" hidden>
+            <div id="groupDetailCompactTitle" class="group-detail-compact-title">
                 <span>${escapeHtml(typeText(group))}</span>
                 <strong>${escapeHtml(group.title)}</strong>
             </div>
@@ -2327,13 +2331,8 @@ function renderDetail() {
         });
     });
     const detail = view.querySelector('.group-detail');
-    const updateCompactTitle = () => {
-        const compact = view.querySelector('#groupDetailCompactTitle');
-        if (compact) compact.hidden = detail.scrollTop < 100;
-    };
     detail?.addEventListener('scroll', () => {
         detailScrollTop = detail.scrollTop;
-        updateCompactTitle();
     });
     memberLoadObserver?.disconnect();
     memberLoadObserver = null;
@@ -2358,7 +2357,6 @@ function renderDetail() {
         syncMediaFrames(view);
         if (detail) {
             detail.scrollTop = detailScrollTop;
-            updateCompactTitle();
         }
         const focusTarget = detailFocusKey
             ? view.querySelector(`[data-member-key="${CSS.escape(detailFocusKey)}"]`)

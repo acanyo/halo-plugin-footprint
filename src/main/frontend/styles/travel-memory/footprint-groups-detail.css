@@ -1203,7 +1203,7 @@
     }
 
     .group-detail-compact-title {
-        min-width: 0;
+        display: none;
     }
 
     .group-detail-compact-title strong {

@@ -49,6 +49,8 @@ export function stopCityWallWarmQueue() {
  */
 export function startCityWallWarmQueue(grid) {
     stopCityWallWarmQueue();
+    // 触屏没有悬停轮播，提前解码离屏图片只会和手指滚动争用带宽与栅格线程。
+    if (window.matchMedia('(hover: none), (pointer: coarse)').matches) return;
     const imgs = [...grid.querySelectorAll(
         'img.city-wall-card-cover, img.city-wall-card-preview')]
         .filter(img => img.dataset.src && !img.getAttribute('src'));

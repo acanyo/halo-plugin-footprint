@@ -6,3 +6,8 @@
 @import "../travel-memory/footprint-groups-shell.css";
 @import "../travel-memory/footprint-groups-list.css";
 @import "../travel-memory/footprint-groups-detail.css";
+
+body.groups-direct {
+    overflow: hidden;
+    background: var(--fp-paper);
+}

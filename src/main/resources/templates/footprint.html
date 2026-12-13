@@ -93,7 +93,8 @@
     </script>
 </head>
 <body id="footprint-page" th:class="'mode-3d marker-style-' + ${settings.markerStyle}"
-      th:classappend="${travelWallDirect} ? ' wall-direct' : ''">
+      th:classappend="${(travelWallDirect ? ' wall-direct' : '') + (groupsDirect ? ' groups-direct' : '')}">
+<th:block th:if="${!groupsDirect}">
 <!-- 底部导航坞（两个视图共用）：主入口 + 地球开关，居中浮在页面底部。
      放在底部而不是顶部：主题自己的导航通常在顶部，足迹页再放一条会重复。
      id 保持不变（各模块按 id 取按钮）；#sceneModeBtn 的文字由 view-mode.js 改写在 .dock-label 里。 -->
@@ -1006,9 +1007,11 @@
     </div>
 </div>
 </div>
+</th:block>
 
 <!-- 照片环必须在 #view-3d 之外，才能盖过底部导航和旅途集信息坞 -->
-<div id="photoRing" role="group" aria-label="足迹照片" aria-hidden="true"></div>
+<div id="photoRing" role="group" aria-label="足迹照片" aria-hidden="true"
+     th:if="${!groupsDirect}"></div>
 
 <!-- 旅途集：2D / 3D 共用，必须放在两个视图容器之外 -->
 <div id="footprintGroupsView" class="fp-sheet group-library-sheet" role="dialog" aria-modal="true" aria-label="我的旅途集" aria-hidden="true"></div>
@@ -1048,7 +1051,7 @@
 <!-- 留言板：整页一个，评论挂在 FootprintGuestbook/footprints 上。
      haloCommentEnabled 为假（站点关了评论、或没装评论组件）或插件关闭留言板时不输出，
      两个入口按钮也保持隐藏 -->
-<div id="guestbook" class="guestbook" th:if="${settings.enableGuestbook and haloCommentEnabled and !travelWallDirect}"
+<div id="guestbook" class="guestbook" th:if="${settings.enableGuestbook and haloCommentEnabled and !travelWallDirect and !groupsDirect}"
      role="dialog" aria-modal="true"
      aria-labelledby="guestbookTitle" aria-hidden="true" hidden>
     <div class="guestbook-backdrop" data-guestbook-close></div>
