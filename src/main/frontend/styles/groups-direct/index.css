@@ -1,0 +1,8 @@
+/*
+ * 旅途集直达页：只带档案册真正用到的共用变量和三个局部样式。
+ * 地球、城记、票根、相册与地图皮肤都不进入这个入口。
+ */
+@import "../shared/tokens.css";
+@import "../travel-memory/footprint-groups-shell.css";
+@import "../travel-memory/footprint-groups-list.css";
+@import "../travel-memory/footprint-groups-detail.css";

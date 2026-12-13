@@ -37,6 +37,7 @@ frontend-build/esbuild.config.mjs 打包配置
 | 入口 | 产物 | 格式 |
 |---|---|---|
 | `travel-memory/index.js` | `static/js/travel-memory.js` | IIFE |
+| `travel-memory/groups-direct.js` | `static/js/groups-direct.js` | IIFE |
 | `travel-wall/index.js` | `static/js/travel-wall.js` | IIFE |
 | `footprint/index.js` | `static/js/footprint.js` | IIFE |
 | `memory-shelf/index.js` | `static/js/memory-shelf.js` | IIFE |
@@ -44,6 +45,9 @@ frontend-build/esbuild.config.mjs 打包配置
 
 旅行记忆墙按后台开关在模板里按需加载；其余常驻产物的 URL 由
 `FootprintHeadProcessor.java` 注入到页面，**文件名不能改**，改了要同步改 Java 或模板。
+
+`?view=groups` 默认使用 `groups-direct.js/css`，只初始化旅途集档案册。用户点击
+「在地图中查看」后才会带 `map=1` 回到完整 3D / 2D 地图运行时。
 
 产物带 sourcemap，开 DevTools 时能对到源码行号。
 

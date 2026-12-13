@@ -32,6 +32,8 @@ public class FootprintHeadProcessor implements TemplateHeadProcessor {
      */
     private static final String FOOTPRINT_MODEL_KEY = "footprints";
     private static final String TRAVEL_WALL_DIRECT_KEY = "travelWallDirect";
+    private static final String GROUPS_DIRECT_KEY = "groupsDirect";
+    private static final String GROUPS_MAP_REQUEST_KEY = "groupsMapRequest";
 
     private final PluginWrapper pluginWrapper;
 
@@ -51,6 +53,18 @@ public class FootprintHeadProcessor implements TemplateHeadProcessor {
 
         Properties properties = new Properties();
         properties.setProperty("version", pluginWrapper.getDescriptor().getVersion());
+
+        if (Boolean.TRUE.equals(context.getVariable(GROUPS_DIRECT_KEY))) {
+            String groupsScript = PROPERTY_PLACEHOLDER_HELPER.replacePlaceholders("""
+                <!-- footprint groups direct start -->
+                <link rel="stylesheet" type="text/css" href="/plugins/footprint/assets/static/font/result.css?version=${version}" />
+                <link rel="stylesheet" type="text/css" href="/plugins/footprint/assets/static/css/groups-direct.css?version=${version}" />
+                <script defer type="text/javascript" src="/plugins/footprint/assets/static/js/groups-direct.js?version=${version}"></script>
+                <!-- footprint groups direct end -->
+                """, properties);
+            model.add(modelFactory.createText(groupsScript));
+            return Mono.empty();
+        }
 
         String legacyScript = PROPERTY_PLACEHOLDER_HELPER.replacePlaceholders("""
             <!-- footprint start -->
@@ -74,6 +88,9 @@ public class FootprintHeadProcessor implements TemplateHeadProcessor {
             """, properties);
         model.add(modelFactory.createText(globeScript));
 
+        if (Boolean.TRUE.equals(context.getVariable(GROUPS_MAP_REQUEST_KEY))) {
+            return Mono.empty();
+        }
         if (!memoryShelfEnabled(context)) {
             return Mono.empty();
         }

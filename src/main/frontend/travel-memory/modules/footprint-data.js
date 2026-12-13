@@ -28,7 +28,7 @@ export function markFootprintDataReady() {
 // ================= 足迹数据加载（FOOTPRINT_CONFIG） =================
 // window.FOOTPRINT_CONFIG.footprints 为 Footprint CRD 数组（模板注入），坐标均为高德（GCJ-02）来源。
 // 加载失败时回退到上面的内置数据。
-function mapTestJsonEntry(entry) {
+export function mapFootprintEntry(entry) {
     const s = entry && entry.spec;
     if (!s || !s.name) return null;
     return {
@@ -58,6 +58,12 @@ function mapTestJsonEntry(entry) {
         ticketType: s.ticketType || '',
         galleryImages: normalizeGalleryImages(s.galleryImages)
     };
+}
+
+export function mapFootprintEntries(entries) {
+    return (Array.isArray(entries) ? entries : [])
+        .map(mapFootprintEntry)
+        .filter(Boolean);
 }
 
 function normalizeGalleryImages(images) {
@@ -95,8 +101,7 @@ export async function loadFootprintsFromJson() {
     try {
         const cfg = window.FOOTPRINT_CONFIG || {};
         const list = Array.isArray(cfg.footprints) ? cfg.footprints : [];
-        const mapped = list.map(mapTestJsonEntry).filter(Boolean);
-        return mapped;
+        return mapFootprintEntries(list);
     } catch (e) {
         console.warn('足迹配置解析失败：', e);
         return [];

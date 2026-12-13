@@ -13,6 +13,7 @@ import { stopCityWallWarmQueue, startCityWallWarmQueue } from './city-wall-prewa
 import { ticketImageUrl } from './ticket-gallery.js';
 import { lightbox } from './lightbox.js';
 import { featureEntryEnabled } from '../../shared/feature-flags.js';
+import { cityCardImageUrlFromConfig } from './image-url.js';
 
 let deps = null;
 
@@ -192,23 +193,7 @@ export function featureEnabled(key) {
 // 城市卡片封面缩略：独立使用后台“城市卡片墙图片”的 from→to→suffix 规则；
 // 三项都留空时回退到“标记点图片”的 from→to 规则，保持升级前的行为不变。
 export function cityCardImageUrl(url) {
-    if (!url || !deps.footprintCfg()) return url;
-    const cityFrom = deps.footprintCfg().cityWallImageFrom;
-    const cityTo = deps.footprintCfg().cityWallImageTo;
-    const citySuffix = deps.footprintCfg().cityWallImageSuffix;
-    if (!cityFrom && !cityTo && !citySuffix) {
-        // 独立规则未配置：完全沿用旧版的标记点 from→to 替换逻辑
-        const from = deps.footprintCfg().markerImageFrom;
-        const to = deps.footprintCfg().markerImageTo;
-        if (from && to && String(url).includes(from)) {
-            return String(url).split(from).join(to);
-        }
-        return url;
-    }
-    let out = String(url);
-    if (cityFrom) out = out.split(cityFrom).join(cityTo || '');
-    if (citySuffix && !out.endsWith(citySuffix)) out += citySuffix;
-    return out;
+    return cityCardImageUrlFromConfig(url, deps.footprintCfg());
 }
 
 // 移动端城市卡片墙每排数量：由后台 3D 地球设置注入，前端按 1-3 兜底

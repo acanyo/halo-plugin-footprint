@@ -85,6 +85,11 @@ let mapWishStatusFilter = 'all';
 let introContentSnapshot = null;
 let listLayoutObserver = null;
 let listLayoutFrame = 0;
+let memberLoadObserver = null;
+let searchTimer = 0;
+let searchComposing = false;
+const groupSearchCache = new WeakMap();
+const wishSearchCache = new WeakMap();
 const routeTargetFlashTimers = new WeakMap();
 
 function announce(message) {
@@ -240,6 +245,11 @@ function rawMemberImage(member) {
 function memberThumbnail(member) {
     const first = deps.cityWallImages(member)[0];
     return first ? deps.cityCardImageUrl(first.url) : '';
+}
+
+function groupCoverImage(group) {
+    if (!group?.cover) return '';
+    return deps.groupCoverImageUrl?.(group.cover) || deps.cityCardImageUrl(group.cover);
 }
 
 function refreshResolvedGroups() {
@@ -464,9 +474,9 @@ function groupUpdatedAt(group) {
         group.metadata.creationTimestamp || '');
 }
 
-function wishMatchesSearch(wish, keyword) {
-    if (!keyword) return true;
-    return [
+function wishSearchText(wish) {
+    if (wishSearchCache.has(wish)) return wishSearchCache.get(wish);
+    const text = [
         wish.spec.title,
         wish.spec.description,
         wish.spec.address,
@@ -475,38 +485,56 @@ function wishMatchesSearch(wish, keyword) {
         ...(Array.isArray(wish.spec.tags) ? wish.spec.tags : [])
     ]
         .filter(Boolean)
-        .some(value => String(value).toLowerCase().includes(keyword));
+        .join('\n')
+        .toLowerCase();
+    wishSearchCache.set(wish, text);
+    return text;
+}
+
+function wishMatchesSearch(wish, keyword) {
+    return !keyword || wishSearchText(wish).includes(keyword);
+}
+
+function groupSearchText(group) {
+    if (groupSearchCache.has(group)) return groupSearchCache.get(group);
+    const text = [
+        group.title,
+        group.description,
+        ...group.footprintTypes,
+        ...group.members.flatMap(member => [member.name, member.city, member.province])
+    ]
+        .filter(Boolean)
+        .join('\n')
+        .toLowerCase();
+    groupSearchCache.set(group, text);
+    return text;
+}
+
+function groupMatchesSearch(group, keyword) {
+    return !keyword || groupSearchText(group).includes(keyword);
 }
 
 function filteredGroups() {
     const keyword = searchQuery.trim().toLowerCase();
-  const filtered = groups.filter(group => {
+    const filtered = groups.filter(group => {
         if (activeFilter !== 'all' && group.groupType !== activeFilter) return false;
-        if (!keyword) return true;
-        return [
-            group.title,
-            group.description,
-            ...group.footprintTypes,
-            ...group.members.flatMap(member => [member.name, member.city, member.province])
-        ]
-            .filter(Boolean)
-            .some(value => String(value).toLowerCase().includes(keyword));
+        return groupMatchesSearch(group, keyword);
     });
-  if (listSort === 'title') {
-    return filtered.slice().sort((a, b) => {
-      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-      return a.title.localeCompare(b.title, 'zh-Hans-CN');
-    });
-  }
-  if (listSort === 'recent') {
-    return filtered.slice().sort((a, b) => {
-      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-      return String(b.range.end || b.metadata.creationTimestamp || '').localeCompare(
-        String(a.range.end || a.metadata.creationTimestamp || '')
-      );
-    });
-  }
-  return filtered;
+    if (listSort === 'title') {
+        return filtered.slice().sort((a, b) => {
+            if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+            return a.title.localeCompare(b.title, 'zh-Hans-CN');
+        });
+    }
+    if (listSort === 'recent') {
+        return filtered.slice().sort((a, b) => {
+            if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+            return String(b.range.end || b.metadata.creationTimestamp || '').localeCompare(
+                String(a.range.end || a.metadata.creationTimestamp || '')
+            );
+        });
+    }
+    return filtered;
 }
 
 function filterCounts() {
@@ -552,17 +580,7 @@ function allListEntries() {
     const keyword = searchQuery.trim().toLowerCase();
     const entries = [
         ...groups
-            .filter(group => {
-                if (!keyword) return true;
-                return [
-                    group.title,
-                    group.description,
-                    ...group.footprintTypes,
-                    ...group.members.flatMap(member => [member.name, member.city, member.province])
-                ]
-                    .filter(Boolean)
-                    .some(value => String(value).toLowerCase().includes(keyword));
-            })
+            .filter(group => groupMatchesSearch(group, keyword))
             .map(group => ({
                 kind: 'group',
                 key: group.key,
@@ -694,14 +712,15 @@ function tripCardHtml(group, priority = false) {
     const first = group.members[0];
     const last = group.members[group.members.length - 1];
     const fallback = escapeHtml(groupInitial(group, first));
+    const cover = groupCoverImage(group);
     return `
         <article class="group-library-card group-library-card--trip">
             <button type="button" class="group-library-card-hit" data-group-key="${escapeHtml(group.key)}"
                 aria-label="打开旅程路线：${escapeHtml(group.title)}，共 ${group.members.length} 站，起点 ${escapeHtml(first?.name || '待定')}，终点 ${escapeHtml(last?.name || '待定')}"></button>
-            <div class="group-card-cover group-card-cover--trip group-media-frame${group.cover ? '' : ' is-media-empty'}">
+            <div class="group-card-cover group-card-cover--trip group-media-frame${cover ? '' : ' is-media-empty'}">
                 <span class="group-media-fallback" aria-hidden="true">${fallback}</span>
-                ${group.cover
-                    ? `<img class="group-media-image" src="${escapeHtml(group.cover)}" alt=""
+                ${cover
+                    ? `<img class="group-media-image" src="${escapeHtml(cover)}" alt=""
                         ${imageLoadingAttrs(priority)}
                         style="--group-cover-focus: ${escapeHtml(group.coverFocus)}">`
                     : ''}
@@ -1313,23 +1332,170 @@ function renderListItems(options = {}) {
 function bindMobileListTools(list) {
     const shell = list?.closest('.group-library-shell');
     if (!shell) return;
+    const top = shell.querySelector('.group-library-rail .group-library-top');
+    const filterbar = shell.querySelector('.group-library-filterbar');
+    const filters = shell.querySelector('.group-library-filters');
+    const main = shell.querySelector('.group-library-main');
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+    let compact = false;
     let scrollFrame = 0;
+    let phaseTimer = 0;
+    let phaseVersion = 0;
+    let animations = [];
+
+    const cancelMotion = () => {
+        clearTimeout(phaseTimer);
+        phaseTimer = 0;
+        animations.forEach(animation => animation.cancel());
+        animations = [];
+    };
+
+    const stopTools = () => {
+        shell.classList.remove(
+            'is-mobile-tools-open',
+            'is-mobile-search-open',
+            'is-mobile-filter-open'
+        );
+        shell.querySelectorAll('[data-mobile-tool]').forEach(button => {
+            button.setAttribute('aria-expanded', 'false');
+        });
+    };
+
+    const animate = (element, keyframes, duration) => {
+        if (!element?.animate) return null;
+        const animation = element.animate(keyframes, {
+            duration,
+            easing,
+            fill: 'none'
+        });
+        animations.push(animation);
+        return animation;
+    };
+
+    const animateLayoutShift = (previous, next) => {
+        for (const key of ['main', 'filterbar']) {
+            const from = previous[key];
+            const to = next[key];
+            if (!from || !to) continue;
+            const delta = from.top - to.top;
+            if (Math.abs(delta) < 0.5) continue;
+            animate(
+                key === 'main' ? main : filterbar,
+                [
+                    { transform: `translate3d(0, ${delta}px, 0)` },
+                    { transform: 'translate3d(0, 0, 0)' }
+                ],
+                190
+            );
+        }
+        if (previous.filters && next.filters) {
+            const deltaX = previous.filters.left - next.filters.left;
+            if (Math.abs(deltaX) >= 0.5) {
+                animate(filters, [
+                    { transform: `translate3d(${deltaX}px, 0, 0)` },
+                    { transform: 'translate3d(0, 0, 0)' }
+                ], 190);
+            }
+        }
+    };
+
+    const collapse = () => {
+        const version = ++phaseVersion;
+        compact = true;
+        stopTools();
+        if (reduceMotion.matches || !top?.animate) {
+            shell.classList.add('is-compact');
+            return;
+        }
+        const previous = {
+            main: main?.getBoundingClientRect(),
+            filterbar: filterbar?.getBoundingClientRect(),
+            filters: filters?.getBoundingClientRect()
+        };
+        const topAnimation = top.animate([
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            { opacity: 0, transform: 'translate3d(0, -8px, 0)' }
+        ], {
+            duration: 80,
+            easing: 'ease-out',
+            fill: 'forwards'
+        });
+        animations.push(topAnimation);
+        phaseTimer = window.setTimeout(() => {
+            phaseTimer = 0;
+            if (version !== phaseVersion) return;
+            topAnimation.cancel();
+            shell.classList.add('is-compact');
+            requestAnimationFrame(() => {
+                if (version !== phaseVersion) return;
+                const next = {
+                    main: main?.getBoundingClientRect(),
+                    filterbar: filterbar?.getBoundingClientRect(),
+                    filters: filters?.getBoundingClientRect()
+                };
+                animateLayoutShift(previous, next);
+            });
+        }, 80);
+    };
+
+    const expand = () => {
+        ++phaseVersion;
+        cancelMotion();
+        compact = false;
+        stopTools();
+        if (reduceMotion.matches || !top?.animate) {
+            top?.style.removeProperty('opacity');
+            top?.style.removeProperty('transform');
+            shell.classList.remove('is-compact');
+            return;
+        }
+        const previous = {
+            main: main?.getBoundingClientRect(),
+            filterbar: filterbar?.getBoundingClientRect(),
+            filters: filters?.getBoundingClientRect()
+        };
+        if (top) {
+            top.style.opacity = '0';
+            top.style.transform = 'translate3d(0, -8px, 0)';
+        }
+        shell.classList.remove('is-compact');
+        requestAnimationFrame(() => {
+            const next = {
+                main: main?.getBoundingClientRect(),
+                filterbar: filterbar?.getBoundingClientRect(),
+                filters: filters?.getBoundingClientRect()
+            };
+            animateLayoutShift(previous, next);
+            if (top) {
+                const reveal = top.animate([
+                    { opacity: 0, transform: 'translate3d(0, -8px, 0)' },
+                    { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+                ], {
+                    duration: 160,
+                    easing,
+                    fill: 'forwards'
+                });
+                animations.push(reveal);
+                reveal.finished.then(() => {
+                    top.style.removeProperty('opacity');
+                    top.style.removeProperty('transform');
+                }).catch(() => {
+                    top.style.removeProperty('opacity');
+                    top.style.removeProperty('transform');
+                });
+            }
+        });
+    };
 
     const updateCompactState = () => {
         scrollFrame = 0;
-        const compact = list.scrollTop > 18;
-        shell.classList.toggle('is-compact', compact);
-        if (!compact) {
-            shell.classList.remove(
-                'is-mobile-tools-open',
-                'is-mobile-search-open',
-                'is-mobile-filter-open'
-            );
-            shell.querySelectorAll('[data-mobile-tool]').forEach(button => {
-                button.setAttribute('aria-expanded', 'false');
-            });
-        }
+        const next = list.scrollTop > 18;
+        if (next === compact) return;
+        if (next) collapse();
+        else expand();
     };
+
     list.addEventListener('scroll', () => {
         if (scrollFrame) return;
         scrollFrame = requestAnimationFrame(updateCompactState);
@@ -1356,12 +1522,13 @@ function renderList(options = {}) {
         counts.collection ? `${counts.collection} 个收藏` : '',
         counts.wish ? `${counts.wish} 个未来足迹` : ''
     ].filter(Boolean).join('，') || '等待第一段旅行记录';
+    const backLabel = deps.exitGroups ? '返回足迹地图' : '返回地图';
     view.innerHTML = `
         <div class="group-library-shell">
             <aside class="group-library-rail">
                 <header class="group-library-top">
-                    <button id="footprintGroupsBack" class="fp-btn" type="button" aria-label="返回地图">
-                        <span aria-hidden="true">←</span><span>返回地图</span>
+                    <button id="footprintGroupsBack" class="fp-btn" type="button" aria-label="${backLabel}">
+                        <span aria-hidden="true">←</span><span>${backLabel}</span>
                     </button>
                     <div class="group-library-title">
                         <p>旅行组合</p>
@@ -1372,7 +1539,7 @@ function renderList(options = {}) {
                 <div class="group-library-filterbar">
                     <div class="group-library-filter-row">
                         <button class="group-mobile-back" type="button" data-mobile-back
-                            aria-label="返回地图">←</button>
+                            aria-label="${backLabel}">←</button>
                         <nav class="group-library-filters" aria-label="筛选旅途集">
                             ${[
                                 ['all', '全部'],
@@ -1472,7 +1639,8 @@ function renderList(options = {}) {
         });
     });
     const search = view.querySelector('.group-library-search input');
-    search?.addEventListener('input', () => {
+    const applySearch = () => {
+        if (!search) return;
         searchQuery = search.value;
         visibleListCount = LIST_PAGE_SIZE;
         renderListItems();
@@ -1482,6 +1650,21 @@ function renderList(options = {}) {
             ? filteredWishes().length
             : (activeFilter === 'all' ? allListEntries().length : filteredGroups().length);
         announce(`筛选结果 ${resultCount} 条`);
+    };
+    const scheduleSearch = () => {
+        clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(applySearch, 150);
+    };
+    search?.addEventListener('compositionstart', () => {
+        searchComposing = true;
+    });
+    search?.addEventListener('compositionend', () => {
+        searchComposing = false;
+        scheduleSearch();
+    });
+    search?.addEventListener('input', () => {
+        if (searchComposing || search?.matches(':disabled')) return;
+        scheduleSearch();
     });
     const sort = view.querySelector('.group-library-sort select');
     sort?.addEventListener('change', () => {
@@ -1496,6 +1679,7 @@ function renderList(options = {}) {
     wishLayerToggle?.addEventListener('click', () => {
         wishLayerVisible = !wishLayerVisible;
         wishLayerToggle.setAttribute('aria-pressed', String(wishLayerVisible));
+        if (wishLayerVisible && deps.openMapView?.({ wishLayer: true })) return;
         const count = deps.setWishLayerVisible?.(wishLayerVisible, wishes) || 0;
         announce(wishLayerVisible
             ? `已在地图中显示 ${count} 个未来足迹`
@@ -1628,7 +1812,8 @@ function tripDayGroupsHtml(group, start, end) {
         const timeText = firstTime === lastTime ? firstTime : `${firstTime} 至 ${lastTime}`;
         const id = `groupTripDay${dayIndex}`;
         return `
-            <li class="group-trip-day" aria-labelledby="${id}">
+            <li class="group-trip-day" aria-labelledby="${id}"
+                data-group-batch-key="day:${escapeHtml(day.key)}">
                 <header class="group-trip-day-head" id="${id}">
                     <div class="group-trip-day-date">
                         <time datetime="${escapeHtml(day.parts.datetime)}">
@@ -1685,16 +1870,17 @@ function collectionMemberListHtml(group, end) {
         group.collectionGroupMode
     );
     if (group.collectionGroupMode === 'none') {
-        return `<div class="group-collection-grid count-${groups[0].entries.length}">
+        return `<div class="group-collection-grid count-${groups[0].entries.length}"
+            data-group-batch-key="all">
             ${groups[0].entries.map(({ member, index }) =>
                 collectionMemberHtml(member, index)
             ).join('')}
         </div>`;
     }
-    return `<div class="group-collection-chapters">
-        ${groups.map((section, sectionIndex) => `
+    return groups.map((section, sectionIndex) => `
             <section class="group-collection-chapter"
-                aria-labelledby="groupCollectionChapter${sectionIndex}">
+                aria-labelledby="groupCollectionChapter${sectionIndex}"
+                data-group-batch-key="chapter:${escapeHtml(section.key)}">
                 <header class="group-collection-chapter-head">
                     <div>
                         <h3 id="groupCollectionChapter${sectionIndex}">
@@ -1711,8 +1897,7 @@ function collectionMemberListHtml(group, end) {
                         collectionMemberHtml(member, index)
                     ).join('')}
                 </div>
-            </section>`).join('')}
-    </div>`;
+            </section>`).join('');
 }
 
 function memberBatchHtml(group, start, end) {
@@ -1720,6 +1905,26 @@ function memberBatchHtml(group, start, end) {
         return tripDayGroupsHtml(group, start, end);
     }
     return collectionMemberListHtml(group, end);
+}
+
+function mergeMemberBatch(memberList, group) {
+    if (!memberList) return;
+    const template = document.createElement('template');
+    template.innerHTML = memberBatchHtml(group, 0, visibleMemberCount);
+    const incoming = [...template.content.children];
+    const existing = [...memberList.children];
+    const lastExisting = existing.at(-1);
+    const lastKey = lastExisting?.dataset?.groupBatchKey || '';
+    const replaceFrom = lastKey
+        ? incoming.findIndex(node => node.dataset.groupBatchKey === lastKey)
+        : -1;
+    incoming.forEach((node, index) => {
+        if (index === replaceFrom && lastExisting) {
+            lastExisting.replaceWith(node);
+        } else if (index > replaceFrom || replaceFrom < 0) {
+            memberList.append(node);
+        }
+    });
 }
 
 function memberMoreHtml(group) {
@@ -1904,6 +2109,7 @@ function detailWarningsHtml(group) {
 
 function tripDetailHeroHtml(group) {
     const routeMembers = group.members.slice(0, 7);
+    const cover = group.cover || '';
     const routePreview = routeMembers.map((member, index) => `
         <li class="${index === 0 ? 'is-start' : ''}${index === routeMembers.length - 1 ? ' is-end' : ''}">
             <button type="button" data-route-member-key="${escapeHtml(member.key)}"
@@ -1915,10 +2121,10 @@ function tripDetailHeroHtml(group) {
     return `
         <section class="group-detail-panel group-detail-panel--trip" aria-labelledby="groupDetailTitle">
             <div class="group-trip-detail-visual">
-                <div class="group-detail-cover group-trip-detail-cover group-media-frame${group.cover ? '' : ' is-media-empty'}">
+                <div class="group-detail-cover group-trip-detail-cover group-media-frame${cover ? '' : ' is-media-empty'}">
                     <span class="group-media-fallback" aria-hidden="true">${escapeHtml(groupInitial(group, group.members[0]))}</span>
-                    ${group.cover
-                        ? `<img class="group-media-image" src="${escapeHtml(group.cover)}" alt=""
+                    ${cover
+                        ? `<img class="group-media-image" src="${escapeHtml(cover)}" alt=""
                             ${imageLoadingAttrs(true)}
                             style="--group-cover-focus: ${escapeHtml(group.coverFocus)}">`
                         : ''}
@@ -1945,7 +2151,7 @@ function tripDetailHeroHtml(group) {
 }
 
 function collectionDetailHeroHtml(group) {
-    const urls = groupMemberPreviewImageUrls(group, 4).map(url => deps.cityCardImageUrl(url));
+    const urls = groupMemberPreviewImageUrls(group, 4);
     const tiles = urls.length
         ? urls.map((url, index) => `
             <span class="group-collection-detail-tile group-media-frame${index === 0 ? ' is-hero' : ''}">
@@ -2011,7 +2217,7 @@ function renderDetail() {
         </div>`;
 
     view.innerHTML = `
-        <header class="group-library-top">
+        <header class="group-library-top group-detail-top">
             <button id="footprintGroupsBack" class="fp-btn" type="button" aria-label="返回旅途集列表">
                 <span aria-hidden="true">←</span><span>${relatedWishReturn
                     ? '返回未来足迹'
@@ -2074,7 +2280,7 @@ function renderDetail() {
         visibleMemberCount = Math.min(activeGroup.members.length, start + MEMBER_PAGE_SIZE);
         const memberList = view.querySelector('#groupMemberList');
         if (memberList) {
-            memberList.innerHTML = memberBatchHtml(activeGroup, 0, visibleMemberCount);
+            mergeMemberBatch(memberList, activeGroup);
             syncMediaFrames(memberList);
         }
         const more = view.querySelector('#groupLoadMore');
@@ -2128,8 +2334,26 @@ function renderDetail() {
     detail?.addEventListener('scroll', () => {
         detailScrollTop = detail.scrollTop;
         updateCompactTitle();
-        if (detail.scrollHeight - detail.scrollTop - detail.clientHeight < 220) loadMore(false);
     });
+    memberLoadObserver?.disconnect();
+    memberLoadObserver = null;
+    const loadMoreButton = view.querySelector('#groupLoadMore');
+    if (detail && loadMoreButton && 'IntersectionObserver' in window) {
+        memberLoadObserver = new IntersectionObserver(entries => {
+            if (entries.some(entry => entry.isIntersecting)) loadMore(false);
+        }, {
+            root: detail,
+            rootMargin: '0px 0px 260px 0px',
+            threshold: 0.01
+        });
+        memberLoadObserver.observe(loadMoreButton);
+    } else if (detail) {
+        detail.addEventListener('scroll', () => {
+            if (detail.scrollHeight - detail.scrollTop - detail.clientHeight < 220) {
+                loadMore(false);
+            }
+        }, { passive: true });
+    }
     requestAnimationFrame(() => {
         syncMediaFrames(view);
         if (detail) {
@@ -2356,11 +2580,13 @@ function exitWishLayerMap() {
 function viewOnMap() {
     if (activeWish) {
         detailScrollTop = view.querySelector('.group-detail')?.scrollTop || detailScrollTop;
+        if (deps.openMapView?.({ wishKey: activeWish.metadata.name })) return;
         applyWishMapView(activeWish);
         return;
     }
     if (!activeGroup) return;
     detailScrollTop = view.querySelector('.group-detail')?.scrollTop || detailScrollTop;
+    if (deps.openMapView?.({ groupKey: activeGroup.key })) return;
     applyMapView(activeGroup);
 }
 
@@ -2481,6 +2707,7 @@ export function openFootprintGroups(trigger, options = {}) {
         const wish = wishes.find(item => item.metadata.name === options.wishKey);
         if (wish) {
             openWishDetail(wish.metadata.name, false, false, false);
+            if (options.openMap) applyWishMapView(wish);
         } else {
             deepLinkError = 'unavailable';
             renderList();
@@ -2490,6 +2717,13 @@ export function openFootprintGroups(trigger, options = {}) {
         const group = groups.find(item => item.key === options.groupKey);
         if (group) {
             openDetail(group.key, false, false, false);
+            if (options.openMap) {
+                applyMapView(group);
+                const memberIndex = group.members.findIndex(
+                    member => member.key === options.memberKey
+                );
+                if (memberIndex >= 0) requestAnimationFrame(() => focusMapMember(memberIndex));
+            }
         } else {
             deepLinkError = 'unavailable';
             renderList();
@@ -2499,8 +2733,15 @@ export function openFootprintGroups(trigger, options = {}) {
         activeGroup = null;
         if (options.syncUrl !== false) setUrl(false);
         renderList();
+        if (options.wishLayer) {
+            wishLayerVisible = true;
+            closeOverlay(false);
+            applyWishLayerMapMode();
+        }
     }
-    requestAnimationFrame(() => view.querySelector('button, a')?.focus({ preventScroll: true }));
+    if (!options.openMap && !options.wishLayer) {
+        requestAnimationFrame(() => view.querySelector('button, a')?.focus({ preventScroll: true }));
+    }
 }
 
 function openDetail(
@@ -2568,6 +2809,7 @@ function openWishDetail(key, updateUrl = true, fromRoute = false, restoreDetail 
 
 export function closeFootprintGroups(restoreFocus = true) {
     if ((!view || !view.classList.contains('show')) && !activeFromMap) return false;
+    if (deps.exitGroups?.()) return true;
     clearMapGroup();
     clearWishMap();
     activeGroup = null;
@@ -2790,6 +3032,9 @@ export function initFootprintGroups() {
             openFootprintGroups(null, {
                 groupKey: params.get('group') || '',
                 wishKey: params.get('wish') || '',
+                memberKey: params.get('member') || '',
+                openMap: params.get('map') === '1',
+                wishLayer: params.get('wishLayer') === '1',
                 syncUrl: false
             });
         };

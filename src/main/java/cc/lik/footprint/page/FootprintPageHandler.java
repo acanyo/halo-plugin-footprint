@@ -30,6 +30,7 @@ import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 public class FootprintPageHandler {
 
     private static final String TRAVEL_WALL_VIEW = "memory-wall";
+    private static final String TRAVEL_GROUPS_VIEW = "groups";
 
     private final TemplateNameResolver templateNameResolver;
     private final ReactiveExtensionClient client;
@@ -44,6 +45,10 @@ public class FootprintPageHandler {
                     return ServerResponse.notFound().build();
                 }
                 boolean travelWallRequest = TRAVEL_WALL_VIEW.equals(requestedView);
+                boolean groupsDirect = isGroupsDirect(
+                    requestedView,
+                    request.queryParam("map").orElse("")
+                );
 
                 // 按创建时间倒序排序
                 Comparator<Footprint> comparator = Comparator.comparing(
@@ -105,6 +110,9 @@ public class FootprintPageHandler {
                             "travelWallDirect",
                             travelWallRequest
                         );
+                        model.put("groupsDirect", groupsDirect);
+                        model.put("groupsMapRequest", TRAVEL_GROUPS_VIEW.equals(requestedView)
+                            && !groupsDirect);
                         // 给 Head 处理器等渲染扩展一个稳定的页面标识（Halo 约定）：
                         // FootprintHeadProcessor 靠它判断"这是足迹页"，才注入 3D 地球那套资源。
                         model.put(ModelConst.TEMPLATE_ID, "plugin:footprint:footprints");
@@ -135,7 +143,7 @@ public class FootprintPageHandler {
         return switch (view) {
             case TRAVEL_WALL_VIEW -> Boolean.TRUE.equals(settings.getEnableTravelWall());
             case "city" -> enabled(settings.getEnableCityWall());
-            case "groups" -> enabled(settings.getEnableFootprintGroups());
+            case TRAVEL_GROUPS_VIEW -> enabled(settings.getEnableFootprintGroups());
             case "books" -> enabled(settings.getEnableMemoryShelf());
             case "tickets" -> enabled(settings.getEnableTicketGallery());
             default -> true;
@@ -144,5 +152,13 @@ public class FootprintPageHandler {
 
     private static boolean enabled(Boolean value) {
         return !Boolean.FALSE.equals(value);
+    }
+
+    /**
+     * 旅途集直达页不初始化地球。只有用户主动切到地图，并把 map=1
+     * 带回服务端时，才加载完整地图运行时。
+     */
+    static boolean isGroupsDirect(String view, String map) {
+        return TRAVEL_GROUPS_VIEW.equals(view) && !"1".equals(map);
     }
 }

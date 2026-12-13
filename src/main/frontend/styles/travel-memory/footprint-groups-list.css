@@ -29,12 +29,6 @@
         box-shadow var(--fp-dur) var(--fp-ease);
 }
 
-.group-library-card:hover {
-    border-color: var(--group-border-strong);
-    box-shadow: var(--group-shadow-lift);
-    transform: translateY(-3px);
-}
-
 .group-library-card-hit {
     position: absolute;
     inset: 0;
@@ -70,10 +64,6 @@
     height: 100%;
     object-fit: cover;
     object-position: var(--group-cover-focus, center);
-}
-
-.group-library-card:hover .group-card-cover > img {
-    transform: scale(1.025);
 }
 
 .group-card-cover > img {
@@ -866,10 +856,14 @@
 
 @media (max-width: 760px) {
     .group-card-grid,
-    .group-card-grid--trip,
-    .group-card-grid--collection {
+    .group-card-grid--trip {
         grid-template-columns: minmax(0, 1fr);
         gap: 12px;
+    }
+
+    .group-card-grid--collection {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
     }
 
     .group-library-card--trip {
@@ -937,19 +931,55 @@
     }
 
     .group-library-card--collection .group-card-cover--collection {
-        height: 180px;
+        height: 132px;
     }
 
     .group-library-card--collection .group-card-body {
-        padding: 14px 15px 9px;
+        padding: 11px 11px 8px;
+    }
+
+    .group-library-card--collection .group-collection-card-heading {
+        gap: 6px;
     }
 
     .group-library-card--collection h3 {
-        font-size: 19px;
+        margin-top: 6px;
+        font-size: 17px;
+    }
+
+    .group-library-card--collection .group-card-body > p {
+        margin-top: 4px;
+        font-size: 10.5px;
+        line-height: 1.5;
     }
 
     .group-collection-progress {
-        padding-top: 12px;
+        padding-top: 9px;
+        gap: 5px;
+    }
+
+    .group-library-card--collection .group-card-footer {
+        min-height: 34px;
+        padding-inline: 11px;
+    }
+
+    .group-library-card--collection .group-card-footer > span:first-child {
+        display: none;
+    }
+
+    .group-library-card--collection .group-library-card-open {
+        margin-left: auto;
+    }
+
+    .group-library-card--collection:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
+
+    .group-library-card,
+    .group-trip-day,
+    .group-collection-chapter {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 210px;
     }
 
     .group-wish-status-groups {
@@ -969,6 +999,9 @@
     }
 
     .group-next-wish-sticky {
+        position: static;
+        top: auto;
+        z-index: auto;
         padding-bottom: 20px;
     }
 
@@ -1065,12 +1098,34 @@
     }
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (max-width: 360px) {
+    .group-card-grid--collection {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .group-library-card--collection:last-child:nth-child(odd) {
+        grid-column: auto;
+    }
+
+    .group-library-card--collection .group-card-cover--collection {
+        height: 168px;
+    }
+}
+
+@media (hover: hover) and (pointer: fine) {
     .group-library-card:hover {
-        transform: none;
+        border-color: var(--group-border-strong);
+        box-shadow: var(--group-shadow-lift);
+        transform: translateY(-3px);
     }
 
     .group-library-card:hover .group-card-cover > img {
-        transform: none;
+        transform: scale(1.025);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .group-library-card {
+        transition: none;
     }
 }

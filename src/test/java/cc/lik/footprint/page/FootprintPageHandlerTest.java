@@ -45,4 +45,12 @@ class FootprintPageHandlerTest {
         assertThat(FootprintPageHandler.viewEnabled(
             "third-party-extension", BaseConfig.builder().build())).isTrue();
     }
+
+    @Test
+    void groupsUseDirectRuntimeUntilMapIsRequested() {
+        assertThat(FootprintPageHandler.isGroupsDirect("groups", "")).isTrue();
+        assertThat(FootprintPageHandler.isGroupsDirect("groups", "0")).isTrue();
+        assertThat(FootprintPageHandler.isGroupsDirect("groups", "1")).isFalse();
+        assertThat(FootprintPageHandler.isGroupsDirect("city", "")).isFalse();
+    }
 }

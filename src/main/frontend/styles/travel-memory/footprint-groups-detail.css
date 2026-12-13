@@ -22,6 +22,14 @@
     margin-left: auto;
 }
 
+#footprintGroupsView > .group-library-top button,
+.group-member-main,
+.group-collection-item,
+.group-trip-detail-route li button,
+.group-load-more {
+    touch-action: manipulation;
+}
+
 #footprintGroupsView.show > .group-library-top {
     animation: groupDetailHeaderIn var(--fp-dur) var(--fp-ease) both;
 }
@@ -272,10 +280,6 @@
     color: inherit;
     font: inherit;
     cursor: pointer;
-}
-
-.group-trip-detail-route li button:hover {
-    background: var(--group-surface-soft);
 }
 
 .group-trip-detail-route li button.is-route-target {
@@ -862,11 +866,6 @@
         border-color var(--fp-dur) var(--fp-ease);
 }
 
-.group-collection-item:hover {
-    border-color: var(--group-border-strong);
-    transform: translateY(-2px);
-}
-
 .group-collection-photo {
     display: grid;
     width: 68px;
@@ -1184,7 +1183,23 @@
     #footprintGroupsView > .group-library-top .group-library-actions > * {
         flex: 1;
         justify-content: center;
+        min-height: 44px;
         padding-inline: 10px;
+    }
+
+    #footprintGroupsView > .group-detail-top {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    #footprintGroupsView > .group-detail-top .group-library-actions {
+        grid-column: auto;
+        justify-content: flex-end;
+        flex-wrap: nowrap;
+    }
+
+    #footprintGroupsView > .group-detail-top .group-library-actions > * {
+        flex: 0 0 auto;
+        padding-inline: 9px;
     }
 
     .group-detail-compact-title {
@@ -1204,6 +1219,7 @@
     #footprintGroupsView > .group-library-top .group-wish-detail-actions > * {
         flex: 1;
         justify-content: center;
+        min-height: 44px;
         padding-inline: 10px;
     }
 
@@ -1374,6 +1390,33 @@
     }
 }
 
+@media (max-width: 350px) {
+    #footprintGroupsView > .group-detail-top {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    #footprintGroupsView > .group-detail-top .group-library-actions {
+        grid-column: 1 / -1;
+        justify-content: stretch;
+    }
+
+    #footprintGroupsView > .group-detail-top .group-library-actions > * {
+        flex: 1;
+        padding-inline: 8px;
+    }
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .group-trip-detail-route li button:hover {
+        background: var(--group-surface-soft);
+    }
+
+    .group-collection-item:hover {
+        border-color: var(--group-border-strong);
+        transform: translateY(-2px);
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     #footprintGroupsView.show > .group-library-top {
         animation: none;
@@ -1394,7 +1437,7 @@
         animation: none;
     }
 
-    .group-collection-item:hover {
-        transform: none;
+    .group-collection-item {
+        transition: none;
     }
 }
