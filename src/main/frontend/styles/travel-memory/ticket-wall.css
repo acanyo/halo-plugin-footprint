@@ -62,8 +62,11 @@
             align-items: center;
             gap: 20px;
             min-height: 64px;
-            margin: max(12px, env(safe-area-inset-top)) 16px 0;
+            width: calc(100% - 48px);
+            max-width: 1392px;
+            margin: max(16px, env(safe-area-inset-top)) auto 0;
             padding: 10px 14px;
+            box-sizing: border-box;
             border-radius: var(--fp-radius-panel);
             background: var(--fp-glass);
             -webkit-backdrop-filter: blur(var(--fp-blur));
@@ -262,6 +265,21 @@
         }
         #ticketGallery.show .ticket-gallery-stage { animation-delay: 40ms; }
         #ticketGallery.show .ticket-gallery-meta { animation-delay: 80ms; }
+        @keyframes ticketMetaSwapIn {
+            from {
+                opacity: 0;
+                transform: translateY(9px) scale(0.985);
+                filter: blur(3px);
+            }
+            to {
+                opacity: 1;
+                transform: none;
+                filter: none;
+            }
+        }
+        #ticketGallery.show .ticket-gallery-meta.is-ticket-meta-switching {
+            animation: ticketMetaSwapIn 260ms var(--fp-ease) both;
+        }
         .ticket-gallery-meta h2 {
             margin: 0 0 14px;
             color: var(--fp-ink);
@@ -308,7 +326,10 @@
             .ticket-gallery-top {
                 flex: none;
                 min-height: 0;
+                width: calc(100% - 20px);
                 margin-top: max(8px, env(safe-area-inset-top));
+                margin-right: auto;
+                margin-left: auto;
                 padding-top: 8px;
                 padding-bottom: 8px;
                 gap: 4px 12px;
@@ -428,6 +449,9 @@
             #ticketGallery.show .ticket-gallery-stage,
             #ticketGallery.show .ticket-gallery-meta,
             .ticket-wallet-item.is-active { animation: ticketGalleryFade var(--fp-dur) linear both; }
+            #ticketGallery.show .ticket-gallery-meta.is-ticket-meta-switching {
+                animation: ticketGalleryFade 1ms linear both;
+            }
             .ticket-wallet:hover .ticket-wallet-item.is-active { translate: none; }
             .ticket-wallet:active .ticket-wallet-item.is-active { scale: none; }
         }

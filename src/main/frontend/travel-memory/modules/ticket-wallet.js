@@ -61,6 +61,8 @@ let walletSwiped = false;  // 滑动后抑制随后的 click，避免一次滑�
 let stripScrollTimer = null;   // 横向长串滚轮停稳后的吸附计时
 let stripDrag = null;          // 横向长串拖拽状态
 let stripTouch = null;         // 触屏单次手势状态：最多跨一张票
+let stripClickSuppressed = false;
+let lastRenderedTicketIndex = -1;
 // 后台“票根切换样式”：fan = 票夹叠放；strip = 横向长串浏览
 let ticketStripMode = false;   // 由 initTicketGallery 按后台配置赋值
 
@@ -197,6 +199,10 @@ function buildTicketStrip() {
     ticketStripScroller.scrollLeft = 0;
     walletItems = getTicketItems().map((fp, i) => {
         const img = createTicketImage(fp, i, 'ticket-strip-item');
+        img.tabIndex = 0;
+        img.setAttribute('role', 'button');
+        img.setAttribute('aria-label',
+            '切换到第 ' + (i + 1) + ' 张票根：' + (fp.ticketTitle || fp.name || ''));
         ticketStripScroller.appendChild(img);
         return { fp, img };
     });
@@ -233,9 +239,22 @@ function renderTicketMeta(fp) {
     ticketLightboxCount.textContent = '第 ' + (getTicketIndex() + 1) + ' 张，共 ' + getTicketItems().length + ' 张';
 }
 
+function animateTicketMeta() {
+    const panel = ticketMetaPanel;
+    if (!panel) return;
+    panel.classList.remove('is-ticket-meta-switching');
+    void panel.offsetWidth;
+    panel.classList.add('is-ticket-meta-switching');
+}
+
 export function renderTicketWallet() {
     const fp = getTicketItems()[getTicketIndex()];
     if (!fp) return;
+    const nextIndex = getTicketIndex();
+    const shouldAnimateMeta = lastRenderedTicketIndex >= 0 &&
+        lastRenderedTicketIndex !== nextIndex &&
+        ticketGallery.classList.contains('show');
+    lastRenderedTicketIndex = nextIndex;
     applyTicketSeason(fp);
     renderTicketMeta(fp);
     updateTicketStampBadge(fp, false);
@@ -247,6 +266,7 @@ export function renderTicketWallet() {
         renderFanWallet();
     }
     updateTicketFeatureButtons();
+    if (shouldAnimateMeta) animateTicketMeta();
 }
 
 function renderFanWallet() {
@@ -443,6 +463,9 @@ function endStripTouch(event) {
         centerStripItem(gesture.current, false);
         return;
     }
+    if (Math.abs(touch.clientX - gesture.startX) > 5) {
+        suppressStripClick();
+    }
     const target = ticketStripSwipeTarget(
         gesture.current,
         getTicketItems().length,
@@ -464,6 +487,29 @@ function cancelStripTouch() {
     ticketStripScroller.classList.remove('dragging');
     clearTimeout(stripScrollTimer);
     centerStripItem(current, false);
+}
+
+function suppressStripClick() {
+    stripClickSuppressed = true;
+    window.setTimeout(() => {
+        stripClickSuppressed = false;
+    }, 80);
+}
+
+function switchToStripItem(item) {
+    if (!item) return;
+    const index = Number(item.dataset.index);
+    if (!Number.isInteger(index) || index === getTicketIndex()) return;
+    setTicketIndex(index);
+    renderTicketWallet();
+    centerStripItem(index, true);
+}
+
+function stripItemAtPoint(clientX, clientY) {
+    const target = document.elementFromPoint(clientX, clientY);
+    return target && target.closest
+        ? target.closest('.ticket-strip-item')
+        : null;
 }
 
 // 方案 1：票据档案页垫在当前票根下，只从票根下缘露出一截
@@ -559,6 +605,20 @@ export function initTicketWallet() {
     ticketStripScroller.addEventListener('touchmove', moveStripTouch, { passive: false });
     ticketStripScroller.addEventListener('touchend', endStripTouch, { passive: false });
     ticketStripScroller.addEventListener('touchcancel', cancelStripTouch, { passive: true });
+    ticketStripScroller.addEventListener('click', event => {
+        if (!ticketStripMode || getTicketItems().length < 2 || stripClickSuppressed) return;
+        switchToStripItem(
+            event.target.closest('.ticket-strip-item') ||
+            stripItemAtPoint(event.clientX, event.clientY)
+        );
+    });
+    ticketStripScroller.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
+        const item = event.target.closest('.ticket-strip-item');
+        if (!item) return;
+        event.preventDefault();
+        switchToStripItem(item);
+    });
 
     ticketStripScroller.addEventListener('pointerdown', event => {
         if (!ticketStripMode || getTicketItems().length < 2) return;
@@ -589,7 +649,16 @@ export function initTicketWallet() {
         const wasMoved = stripDrag.moved;
         stripDrag = null;
         ticketStripScroller.classList.remove('dragging');
-        if (wasMoved) snapStrip();
+        if (wasMoved) {
+            suppressStripClick();
+            snapStrip();
+            return;
+        }
+        const clickedItem = stripItemAtPoint(event.clientX, event.clientY);
+        if (clickedItem) {
+            suppressStripClick();
+            switchToStripItem(clickedItem);
+        }
     }
     ticketStripScroller.addEventListener('pointerup', endStripDrag);
     ticketStripScroller.addEventListener('pointercancel', endStripDrag);

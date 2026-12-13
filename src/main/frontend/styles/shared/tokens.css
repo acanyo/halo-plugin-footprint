@@ -8,6 +8,9 @@
  * 足迹页是插件自己的模板，这些变量挂在 :root 上不会影响主题的其它页面。
  */
 :root {
+    /* 移动端点按统一使用组件自己的按压反馈，不显示浏览器默认蓝色高亮块。 */
+    -webkit-tap-highlight-color: transparent;
+
     --fp-paper: #f2f2f4;
     --fp-paper-raised: #ffffff;
     --fp-glass: rgba(255, 255, 255, 0.62);
@@ -53,6 +56,28 @@
     /* 弹出用的缓动：前段快、收尾很软，配合透明度 + 位移 + 模糊一起变 */
     --fp-ease: cubic-bezier(0.6, 0.2, 0.25, 1);
     --fp-dur: 300ms;
+}
+
+button,
+a,
+[role="button"],
+input,
+select,
+textarea,
+label,
+summary {
+    -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: none), (pointer: coarse) {
+    button:focus:not(:focus-visible),
+    a:focus:not(:focus-visible),
+    [role="button"]:focus:not(:focus-visible),
+    input:focus:not(:focus-visible),
+    select:focus:not(:focus-visible),
+    textarea:focus:not(:focus-visible) {
+        outline: none;
+    }
 }
 
 /* 全屏翻阅的界面：同一套文字配色，底换成不透明纸面 */

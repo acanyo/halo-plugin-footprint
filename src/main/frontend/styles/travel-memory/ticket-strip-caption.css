@@ -99,6 +99,9 @@
         body.ticket-strip-active .ticket-strip-scroller {
             order: 1;
         }
+        body.ticket-strip-active #ticketGalleryHint:not([hidden]) {
+            order: 2;
+        }
         .ticket-strip-scroller::-webkit-scrollbar { display: none; }
         .ticket-strip-scroller.dragging {
             cursor: grabbing;
@@ -127,6 +130,13 @@
             opacity: 1;
             transform: scale(1);
             filter: var(--ticket-photo-shadow);
+        }
+        .ticket-strip-item:not(.is-active) {
+            cursor: pointer;
+        }
+        .ticket-strip-item:focus-visible {
+            outline: 2px solid var(--fp-accent);
+            outline-offset: 4px;
         }
         .ticket-strip-item:hover {
             opacity: 0.7;

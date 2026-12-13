@@ -26,9 +26,13 @@
 import {
     ticketCityFilterChip,
     ticketGallery,
+    ticketGalleryActions,
     ticketGalleryBack,
     ticketGalleryBtn,
     ticketGalleryEmpty,
+    ticketGalleryMoreBackdrop,
+    ticketGalleryMoreBtn,
+    ticketGalleryMoreClose,
     ticketGalleryStats,
     ticketLetter,
     ticketLetterBack,
@@ -63,7 +67,6 @@ import {
     ticketStripHint,
     ticketWallet
 } from './ticket-dom.js';
-import { ticketDate } from './ticket-format.js';
 import {
     getTicketIndex,
     getTicketItems,
@@ -198,6 +201,7 @@ export function setupTicketGallery(d) {
 }
 
 let ticketTrigger = null;
+const ticketToolsMobileQuery = window.matchMedia('(max-width: 700px)');
 
 // 票根页是透明背景、刻意透出背后的 3D 地球；而卡片墙 / 城市图片墙是不透明浮层。
 // 从它们上面打开票根页时如果不把这层收起来，背景就会一直是那张卡片墙。
@@ -210,6 +214,56 @@ function setTicketBackLabel(text) {
     ticketGalleryBack.setAttribute('aria-label', text);
     const label = ticketGalleryBack.querySelector('span');
     if (label) label.textContent = text;
+}
+
+function ticketToolButtons() {
+    if (!ticketGalleryActions) return [];
+    return [...ticketGalleryActions.querySelectorAll('button:not([hidden])')]
+        .filter(button => button === ticketGalleryMoreClose ||
+            (!button.closest('.ticket-gallery-actions-head') &&
+                button.getClientRects().length > 0));
+}
+
+function syncTicketGalleryMoreButton() {
+    if (!ticketGalleryMoreBtn) return;
+    const hasTool = [ticketViewModes, ticketCityFilterChip, ticketOracleBtn, ticketPassportBtn]
+        .some(control => control && !control.hidden);
+    ticketGalleryMoreBtn.hidden = !hasTool;
+    if (!hasTool) closeTicketGalleryTools(false);
+}
+
+function closeTicketGalleryTools(returnFocus = false) {
+    if (!ticketGallery?.classList.contains('ticket-tools-open')) return;
+    ticketGallery.classList.remove('ticket-tools-open');
+    ticketGalleryMoreBtn?.setAttribute('aria-expanded', 'false');
+    if (ticketGalleryMoreBackdrop) ticketGalleryMoreBackdrop.hidden = true;
+    if (returnFocus && ticketToolsMobileQuery.matches) {
+        ticketGalleryMoreBtn?.focus({ preventScroll: true });
+    }
+}
+
+function openTicketGalleryTools() {
+    if (!ticketGallery || !ticketToolsMobileQuery.matches) return;
+    syncTicketGalleryMoreButton();
+    if (!ticketGalleryMoreBtn || ticketGalleryMoreBtn.hidden ||
+        ticketGallery.classList.contains('ticket-tools-open')) {
+        return;
+    }
+    ticketGallery.classList.add('ticket-tools-open');
+    ticketGalleryMoreBtn.setAttribute('aria-expanded', 'true');
+    if (ticketGalleryMoreBackdrop) ticketGalleryMoreBackdrop.hidden = false;
+    if (ticketGalleryActions) void ticketGalleryActions.offsetWidth;
+    window.setTimeout(() => {
+        if (!ticketGallery.classList.contains('ticket-tools-open')) return;
+        ticketToolButtons()
+            .find(button => button !== ticketGalleryMoreClose)
+            ?.focus({ preventScroll: true });
+    }, 50);
+}
+
+function refreshTicketFeatureControls() {
+    updateTicketFeatureButtons();
+    syncTicketGalleryMoreButton();
 }
 
 function hideTicketUnderlay() {
@@ -254,7 +308,7 @@ export function openTicketGalleryForCity(ci) {
     if (!city || !city.key) return;
     setTicketCityFilter(city.key, city.city);
     setTicketView(true);            // 打开时会按筛选重建 ticketItems
-    updateTicketFeatureButtons();
+    refreshTicketFeatureControls();
 }
 
 function openOracleTicketInArchive() {
@@ -295,6 +349,7 @@ function openReplayTicketInArchive() {
 
 function setTicketViewMode(mode) {
     if (mode === getTicketViewMode()) return;
+    closeTicketGalleryTools(false);
     ensureTicketCityFilterCleared();
     clearTicketReplay();
     if (mode === 'replay') {
@@ -363,12 +418,11 @@ export function setTicketView(open, targetIndex, startRotation) {
         hideTicketUnderlay();
         setTicketItems(ticketItemsFromFootprints());
         loadTicketPassport();
-        updateTicketFeatureButtons();
+        refreshTicketFeatureControls();
         ticketGalleryEmpty.hidden = getTicketItems().length > 0;
         const cities = new Set(getTicketItems().map(fp => fp.city).filter(Boolean));
-        const latest = getTicketItems().map(fp => ticketDate(fp.ticketDate || fp.createTime)).filter(Boolean)[0] || '';
         ticketGalleryStats.textContent = getTicketItems().length
-            ? getTicketItems().length + ' 张票根' + (cities.size ? '，' + cities.size + ' 座城市' : '') + (latest ? '，最近一张 ' + latest : '')
+            ? getTicketItems().length + ' 张票根' + (cities.size ? '，' + cities.size + ' 座城市' : '')
             : '还没有票根';
         ticketGallery.classList.add('show');
         deps.setOverlayHidden(ticketGallery, false);
@@ -401,6 +455,7 @@ export function setTicketView(open, targetIndex, startRotation) {
             focusTicketGalleryControl();
         }
     } else {
+        closeTicketGalleryTools(false);
         // 关闭票根页时浮层会跟着关闭，这时不要再去恢复放映
         setTicketReplayPausedByOverlay(false);
         deps.resumeAutoRotate('ticket-view');   // 票根页的临时停转到此结束
@@ -476,6 +531,29 @@ export function initTicketGallery() {
     setTicketStripMode(!!((deps.footprintCfg() || {}).ticketGalleryStyle === 'strip'));
     ticketGalleryBtn.addEventListener('click', () => setTicketView(true));
     ticketGalleryBack.addEventListener('click', () => setTicketView(false));
+    ticketGalleryMoreBtn?.addEventListener('click', () => {
+        if (ticketGallery.classList.contains('ticket-tools-open')) {
+            closeTicketGalleryTools(true);
+        } else {
+            openTicketGalleryTools();
+        }
+    });
+    ticketGalleryMoreClose?.addEventListener('click', () => closeTicketGalleryTools(true));
+    ticketGalleryMoreBackdrop?.addEventListener('click', () => closeTicketGalleryTools(true));
+    ticketGalleryActions?.addEventListener('click', event => {
+        if (event.target.closest('button') &&
+            !event.target.closest('.ticket-gallery-actions-head')) {
+            closeTicketGalleryTools(false);
+        }
+    });
+    const handleTicketToolsViewportChange = event => {
+        if (!event.matches) closeTicketGalleryTools(false);
+    };
+    if (ticketToolsMobileQuery.addEventListener) {
+        ticketToolsMobileQuery.addEventListener('change', handleTicketToolsViewportChange);
+    } else {
+        ticketToolsMobileQuery.addListener(handleTicketToolsViewportChange);
+    }
     ticketModeArchiveBtn.addEventListener('click', () => setTicketViewMode('archive'));
     ticketModeReplayBtn.addEventListener('click', () => setTicketViewMode('replay'));
     ticketReplayPrev.addEventListener('click', () => stepTicketReplay(-1));
@@ -497,7 +575,7 @@ export function initTicketGallery() {
         setTicketIndex(0);
         buildTicketWallet();
         renderTicketWallet();
-        updateTicketFeatureButtons();
+        refreshTicketFeatureControls();
     });
     ticketReplayPlay.addEventListener('click', () => {
         if (isTicketReplayPlaying()) pauseTicketReplay();
@@ -541,21 +619,37 @@ export function initTicketGallery() {
     // 票夹 / 横向长串的交互（实现见 ticket-wallet.js）
     initTicketWallet();
 
-    // 票根页背景点击：票夹里点空白 = 返回地球（原有设计）。
-    // 重走时不能沿用：重走层是 pointer-events: none 的点击穿透层，点空白会打到这里，
-    // 于是"点一下地球"就误退到地球并丢掉正在放的那一段。
+    // 票根页空白区域不再退出页面；仅在重走放大态下用于收回票根。
     ticketLightbox.addEventListener('click', event => {
         if (event.target !== ticketLightbox) return;
-        if (getTicketViewMode() === 'replay') {
-            // 重走里点空白：只在放大状态下收回票根，其它什么都不做
-            if (ticketReplayView && ticketReplayView.classList.contains('is-focused')) {
-                ticketReplaySetZoom(false);
-            }
-            return;
+        if (getTicketViewMode() !== 'replay') return;
+        if (ticketReplayView && ticketReplayView.classList.contains('is-focused')) {
+            ticketReplaySetZoom(false);
         }
-        closeTicketLightbox();
     });
     document.addEventListener('keydown', event => {
+        if (ticketGallery.classList.contains('ticket-tools-open')) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeTicketGalleryTools(true);
+                return;
+            }
+            if (event.key === 'Tab') {
+                const buttons = ticketToolButtons();
+                const first = buttons[0];
+                const last = buttons[buttons.length - 1];
+                if (event.shiftKey && document.activeElement === first) {
+                    event.preventDefault();
+                    last?.focus();
+                    return;
+                }
+                if (!event.shiftKey && document.activeElement === last) {
+                    event.preventDefault();
+                    first?.focus();
+                    return;
+                }
+            }
+        }
         if (ticketOracle && ticketOracle.classList.contains('show') && event.key === 'Escape') {
             event.preventDefault();
             closeTicketOracle();
@@ -611,6 +705,7 @@ export function initTicketGallery() {
             setTicketIndex(0);
             buildTicketWallet();
             renderTicketWallet();
+            syncTicketGalleryMoreButton();
             if (isTicketStripMode()) {
                 requestAnimationFrame(() => {
                     centerStripItem(getTicketIndex(), false);

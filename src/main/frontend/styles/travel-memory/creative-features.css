@@ -999,14 +999,12 @@
         .postcard-actions button[hidden] {
             display: none;
         }
-        /* 预览图、骨架、状态与「重新生成」的结构样式在 ticket-creative.css（和写信页共用，且排在本文件之后），
-           这里用 #postcardPreview 提高优先级。明信片画布外围保持透明，
-           所以预览图直接放在页面上、不再套框，也不会带出灰色底板 */
+        /* 加载骨架、状态文字和“给这张票写信”共用 ticket-creative.css 的同一套样式。
+           明信片只在成图之后去掉外围框，让透明画布直接落在页面上。 */
         #postcardPreview.show .postcard-stage {
             animation: fpPopIn var(--fp-dur) var(--fp-ease) backwards;
             animation-delay: 60ms;
         }
-        #postcardPreview .postcard-skeleton,
         #postcardPreview #postcardPreviewImg {
             box-shadow: none;
             outline: 0;
@@ -1014,16 +1012,6 @@
         #postcardPreview #postcardPreviewImg {
             border-radius: 0;
             filter: drop-shadow(var(--postcard-preview-shadow));
-        }
-        #postcardPreview .postcard-skeleton {
-            border-radius: 22px;
-            background: var(--fp-paper-raised);
-            box-shadow: var(--fp-shadow);
-        }
-        #postcardPreview .postcard-status {
-            color: var(--fp-ink-soft);
-            font: var(--fp-size-sm)/1.7 var(--fp-font-text);
-            letter-spacing: 0;
         }
         #postcardPreview #postcardRetry {
             min-height: 34px;

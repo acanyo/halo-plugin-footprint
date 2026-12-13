@@ -10,6 +10,10 @@
 export const ticketGallery = document.getElementById('ticketGallery');
 export const ticketGalleryBtn = document.getElementById('ticketGalleryBtn');
 export const ticketGalleryBack = document.getElementById('ticketGalleryBack');
+export const ticketGalleryActions = document.getElementById('ticketGalleryActions');
+export const ticketGalleryMoreBtn = document.getElementById('ticketGalleryMoreBtn');
+export const ticketGalleryMoreClose = document.getElementById('ticketGalleryMoreClose');
+export const ticketGalleryMoreBackdrop = document.getElementById('ticketGalleryMoreBackdrop');
 export const ticketGalleryEmpty = document.getElementById('ticketGalleryEmpty');
 export const ticketGalleryStats = document.getElementById('ticketGalleryStats');
 export const ticketLightbox = ticketGallery;

@@ -1,11 +1,22 @@
         /* ============ 票根页：顶栏按钮、检票章、护照、抽票、写信 ============ */
-        .ticket-gallery-actions {
+        .ticket-gallery-controls {
             justify-self: end;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+        .ticket-gallery-actions {
             display: flex;
             align-items: center;
             justify-content: flex-end;
             gap: 8px;
             min-width: 0;
+        }
+        .ticket-gallery-actions-head,
+        .ticket-gallery-more-btn,
+        .ticket-gallery-more-backdrop {
+            display: none;
         }
         /* 顶栏的「抽一张」「护照」与 .fp-btn 同一套浅底胶囊 */
         #ticketPassportBtn,
@@ -348,14 +359,201 @@
         }
 
         @media (max-width: 700px) {
-            .ticket-gallery-top {
-                grid-template-columns: minmax(0, 1fr);
+            #ticketGallery.show .ticket-gallery-top {
+                animation: none;
             }
-            .ticket-gallery-actions {
+            #ticketGallery .ticket-gallery-top {
+                grid-template-columns: auto minmax(0, 1fr) 44px;
+                grid-template-rows: 44px;
+                align-items: center;
+                justify-items: stretch;
+                gap: 8px;
+                background: transparent;
+                -webkit-backdrop-filter: none;
+                backdrop-filter: none;
+                isolation: isolate;
+                z-index: 8;
+            }
+            #ticketGallery .ticket-gallery-top::before {
+                content: "";
+                position: absolute;
+                inset: 0;
+                z-index: -1;
+                border-radius: inherit;
+                background: var(--fp-glass);
+                -webkit-backdrop-filter: blur(var(--fp-blur));
+                backdrop-filter: blur(var(--fp-blur));
+                pointer-events: none;
+            }
+            #ticketGallery.is-replay-mode .ticket-gallery-top {
+                background: transparent;
+                -webkit-backdrop-filter: none;
+                backdrop-filter: none;
+            }
+            #ticketGallery.is-replay-mode .ticket-gallery-top::before {
+                background: var(--fp-glass-strong);
+            }
+            #ticketGallery .ticket-gallery-heading {
+                grid-column: 2;
+                grid-row: 1;
+                min-width: 0;
+            }
+            #ticketGallery .ticket-gallery-heading h2,
+            #ticketGallery .ticket-gallery-heading p:last-child {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            #ticketGallery #ticketGalleryBack {
                 grid-column: 1;
-                grid-row: 3;
-                justify-self: center;
+                grid-row: 1;
+                justify-self: start;
+                min-height: 44px;
+            }
+            #ticketGallery .ticket-gallery-controls {
+                grid-column: 3;
+                grid-row: 1;
+                justify-self: end;
+                width: 44px;
+                height: 44px;
+            }
+            .ticket-gallery-more-btn {
+                display: inline-flex;
+                align-items: center;
                 justify-content: center;
+                width: 44px;
+                height: 44px;
+                padding: 0;
+                border: 0;
+                border-radius: var(--fp-radius-control);
+                background: var(--fp-rule);
+                color: var(--fp-ink-soft);
+                cursor: pointer;
+                transition: background-color var(--fp-dur) var(--fp-ease),
+                            color var(--fp-dur) var(--fp-ease),
+                            transform var(--fp-dur) var(--fp-ease);
+            }
+            .ticket-gallery-more-btn[hidden] {
+                display: none;
+            }
+            .ticket-gallery-more-btn svg {
+                width: 20px;
+                height: 20px;
+            }
+            .ticket-gallery-more-btn:hover:not(:disabled) {
+                background: var(--fp-rule-strong);
+                color: var(--fp-ink);
+            }
+            .ticket-gallery-more-btn:active:not(:disabled) {
+                transform: scale(0.94);
+            }
+            .ticket-gallery-more-btn:focus-visible,
+            .ticket-gallery-actions button:focus-visible {
+                outline: 2px solid var(--fp-accent);
+                outline-offset: 2px;
+            }
+            #ticketGallery .ticket-gallery-actions {
+                position: fixed;
+                left: 12px;
+                right: 12px;
+                bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+                z-index: 6;
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+                justify-content: flex-start;
+                gap: 6px;
+                padding: 10px;
+                border-radius: 22px;
+                background: var(--fp-paper-raised);
+                box-shadow: var(--fp-shadow-lift);
+                opacity: 0;
+                visibility: hidden;
+                pointer-events: none;
+                transform: translateY(12px) scale(0.98);
+                transform-origin: bottom center;
+                transition: opacity 0.18s ease, transform 0.24s var(--fp-ease),
+                            visibility 0.18s;
+            }
+            #ticketGallery.ticket-tools-open .ticket-gallery-actions {
+                opacity: 1;
+                visibility: visible;
+                pointer-events: auto;
+                transform: none;
+            }
+            .ticket-gallery-actions-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                min-height: 44px;
+                padding: 0 4px 2px 8px;
+                color: var(--fp-ink-soft);
+                font-size: var(--fp-size-sm);
+            }
+            .ticket-gallery-actions-head button {
+                min-width: 52px;
+                min-height: 44px;
+                padding: 0 10px;
+                border: 0;
+                border-radius: var(--fp-radius-control);
+                background: transparent;
+                color: var(--fp-ink-soft);
+                font: 500 var(--fp-size-sm)/1 var(--fp-font-text);
+                cursor: pointer;
+            }
+            .ticket-gallery-actions-head button:hover {
+                background: var(--fp-rule);
+                color: var(--fp-ink);
+            }
+            #ticketGallery .ticket-gallery-actions > button,
+            #ticketGallery .ticket-gallery-actions > .ticket-view-modes {
+                width: 100%;
+                min-width: 0;
+            }
+            #ticketGallery .ticket-gallery-actions > button {
+                justify-content: flex-start;
+                min-height: 48px;
+                padding-inline: 16px;
+                border-radius: 14px;
+                font-size: var(--fp-size-md);
+                text-align: left;
+            }
+            #ticketGallery .ticket-gallery-actions > .ticket-view-modes {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 6px;
+            }
+            #ticketGallery .ticket-gallery-actions > .ticket-view-modes[hidden] {
+                display: none;
+            }
+            #ticketGallery .ticket-view-modes button {
+                width: 100%;
+                min-height: 48px;
+                font-size: var(--fp-size-md);
+            }
+            .ticket-gallery-more-backdrop {
+                position: fixed;
+                inset: 0;
+                z-index: 7;
+                display: block;
+                width: 100%;
+                height: 100%;
+                padding: 0;
+                border: 0;
+                background: var(--fp-scrim);
+                opacity: 0;
+                visibility: hidden;
+                pointer-events: none;
+                transition: opacity 0.18s ease, visibility 0.18s;
+            }
+            .ticket-gallery-more-backdrop[hidden] {
+                display: none;
+            }
+            #ticketGallery.ticket-tools-open .ticket-gallery-more-backdrop {
+                opacity: 1;
+                visibility: visible;
+                pointer-events: auto;
             }
             .ticket-passport-grid {
                 grid-template-columns: repeat(auto-fill, minmax(min(100%, 142px), 1fr));
@@ -364,6 +562,23 @@
             .ticket-stamp-badge {
                 max-width: 60%;
                 font-size: var(--fp-size-xs);
+            }
+        }
+        @media (max-width: 420px) {
+            #ticketGallery #ticketGalleryBack {
+                justify-content: center;
+                width: 44px;
+                padding: 0;
+            }
+            #ticketGallery #ticketGalleryBack span {
+                display: none;
+            }
+        }
+        @media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+            .ticket-gallery-more-btn,
+            .ticket-gallery-actions,
+            .ticket-gallery-more-backdrop {
+                transition: none;
             }
         }
 
