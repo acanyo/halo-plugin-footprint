@@ -184,10 +184,9 @@
         #cityView #cityViewCityList {
             border: 0;
             border-radius: var(--fp-radius-panel);
-            background: var(--fp-glass-strong);
+            /* 城市列表文字密集，菜单使用实底，避免照片轮廓透上来干扰辨认。 */
+            background: var(--fp-paper-raised);
             box-shadow: var(--fp-shadow-lift);
-            -webkit-backdrop-filter: blur(var(--fp-blur));
-            backdrop-filter: blur(var(--fp-blur));
             color: var(--fp-ink);
             scrollbar-color: var(--fp-rule-strong) transparent;
             transform-origin: 50% 0;

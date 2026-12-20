@@ -344,9 +344,15 @@ import {
     const preview = document.getElementById('photoPreview');
     const previewFigure = preview.querySelector('figure');
     const previewImageStage = preview.querySelector('.preview-image-stage');
+    const previewTicketDeck = document.getElementById('previewTicketDeck');
     const previewThumbCanvas = document.getElementById('previewThumbCanvas');
     const previewThumbCtx = previewThumbCanvas.getContext('2d');
     const previewImage = document.getElementById('previewImage');
+    const previewTicketStrip = document.getElementById('previewTicketStrip');
+    const previewTicketProgress = document.getElementById('previewTicketProgress');
+    const previewTicketList = document.getElementById('previewTicketList');
+    const previewTicketPrev = document.getElementById('previewTicketPrev');
+    const previewTicketNext = document.getElementById('previewTicketNext');
     const previewTitle = document.getElementById('previewTitle');
     const previewMeta = document.getElementById('previewMeta');
     const previewDescription = document.getElementById('previewDescription');
@@ -653,6 +659,9 @@ import {
     let previewWheelAt = 0;
     let previewTransitionAnimation = null;
     const previewPreloadPool = new Map();
+    let previewTicketStripSignature = '';
+    let previewTicketDeckSignature = '';
+    let previewSwipeStart = null;
 
     function theme() {
         return THEMES[state.theme] || THEMES.paper;
@@ -7815,8 +7824,13 @@ import {
     function footprintPreviewPhotos(rectangle, group) {
         if (!rectangle || !group) return [];
         if (rectangle.kind === 'transportTicket') {
-            // 车票只放大当前点击的这一张，不跨同站其他车票切换。
-            return [rectangle];
+            // 同一足迹的车票组成一组，保持墙边票据栏中的原始顺序。
+            const sameFootprint = sceneTransportTicketRects.filter(rect =>
+                rect && rect.footprintId === rectangle.footprintId
+            );
+            return sameFootprint.some(rect => rect.key === rectangle.key)
+                ? sameFootprint
+                : [rectangle];
         }
         if (rectangle.kind === 'ticket') return [];
         const footprintId = rectangle.footprintId;
@@ -7858,6 +7872,29 @@ import {
     function fitPreviewStage() {
         if (!state.previewPhoto) return;
         const figureStyle = window.getComputedStyle(previewFigure);
+        const ticketSequence = preview.classList.contains(
+            'has-ticket-sequence'
+        );
+        if (ticketSequence && viewport.width >= 900) {
+            previewFigure.style.width = '';
+            const maxStageWidth = Math.min(920, viewport.width * 0.76);
+            const maxStageHeight = Math.max(260, viewport.height - 260);
+            const aspect = previewPhotoAspect(state.previewPhoto);
+            let stageWidth = maxStageWidth;
+            let stageHeight = stageWidth / aspect;
+            if (stageHeight > maxStageHeight) {
+                stageHeight = maxStageHeight;
+                stageWidth = stageHeight * aspect;
+            }
+            previewImageStage.style.width =
+                Math.ceil(stageWidth * 100) / 100 + 'px';
+            previewImageStage.style.height =
+                Math.ceil(stageHeight * 100) / 100 + 'px';
+            previewImage.style.width = '';
+            previewImage.style.height = '';
+            previewImage.style.aspectRatio = '';
+            return;
+        }
         const horizontalPadding =
             parseFloat(figureStyle.paddingLeft || '0') +
             parseFloat(figureStyle.paddingRight || '0');
@@ -7865,16 +7902,20 @@ import {
             parseFloat(figureStyle.paddingTop || '0') +
             parseFloat(figureStyle.paddingBottom || '0');
         const maxFigureWidth = Math.max(180,
-            Math.min(1120, viewport.width * 0.88));
+            Math.min(ticketSequence ? 920 : 1120,
+                viewport.width * (ticketSequence ? 0.92 : 0.88)));
         const maxFigureHeight = Math.max(240, viewport.height - 140);
         const captionHeight =
             previewFigure.querySelector('figcaption')
                 .getBoundingClientRect().height;
+        const ticketStripHeight = previewTicketStrip.hidden ? 0 :
+            previewTicketStrip.getBoundingClientRect().height + 12;
         const maxStageWidth = Math.max(160,
             maxFigureWidth - horizontalPadding);
         const maxStageHeight = Math.max(160, Math.min(
             viewport.height - 220,
-            maxFigureHeight - verticalPadding - captionHeight - 6
+            maxFigureHeight - verticalPadding - captionHeight -
+                ticketStripHeight - 6
         ));
         const aspect = previewPhotoAspect(state.previewPhoto);
         let stageWidth = maxStageWidth;
@@ -7887,8 +7928,15 @@ import {
             Math.ceil(stageWidth * 100) / 100 + 'px';
         previewImageStage.style.height =
             Math.ceil(stageHeight * 100) / 100 + 'px';
+        let figureWidth = stageWidth + horizontalPadding;
+        if (ticketSequence) {
+            figureWidth = Math.max(
+                figureWidth,
+                Math.min(760, Math.max(420, viewport.width - 180))
+            );
+        }
         previewFigure.style.width =
-            Math.ceil((stageWidth + horizontalPadding) * 100) /
+            Math.ceil(Math.min(maxFigureWidth, figureWidth) * 100) /
             100 + 'px';
         previewImage.style.width = '';
         previewImage.style.height = '';
@@ -7924,21 +7972,192 @@ import {
         previewThumbCanvas.hidden = false;
     }
 
+    function paintPreviewTicketOption(canvas, rectangle) {
+        const sprite = rectangle && rectangle.item &&
+            rectangle.item.sprite;
+        if (!sprite || !sprite.width || !sprite.height) return false;
+        const width = 208;
+        const height = Math.max(64, Math.round(
+            width * sprite.height / sprite.width
+        ));
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d');
+        context.clearRect(0, 0, width, height);
+        context.drawImage(sprite, 0, 0, width, height);
+        return true;
+    }
+
+    function scrollActiveTicketOptionIntoView() {
+        window.requestAnimationFrame(() => {
+            const active = previewTicketList.querySelector(
+                '[aria-current="true"]'
+            );
+            if (!active) return;
+            if (previewTicketList.scrollWidth >
+                previewTicketList.clientWidth + 1) {
+                const left = active.offsetLeft -
+                    (previewTicketList.clientWidth -
+                        active.offsetWidth) / 2;
+                previewTicketList.scrollTo({
+                    left: Math.max(0, left),
+                    behavior: reduceMotion ? 'auto' : 'smooth'
+                });
+            } else if (previewTicketList.scrollHeight >
+                previewTicketList.clientHeight + 1) {
+                const top = active.offsetTop -
+                    (previewTicketList.clientHeight -
+                        active.offsetHeight) / 2;
+                previewTicketList.scrollTo({
+                    top: Math.max(0, top),
+                    behavior: reduceMotion ? 'auto' : 'smooth'
+                });
+            }
+        });
+    }
+
+    function renderPreviewTicketStrip(rectangle) {
+        const ticketSequence =
+            rectangle && rectangle.kind === 'transportTicket' &&
+            state.previewPhotos.length > 1;
+        previewTicketStrip.hidden = !ticketSequence;
+        if (!ticketSequence) {
+            previewTicketList.replaceChildren();
+            previewTicketProgress.textContent = '';
+            previewTicketStripSignature = '';
+            return;
+        }
+
+        const signature = state.previewPhotos.map(item => item.key).join('|');
+        if (signature !== previewTicketStripSignature) {
+            previewTicketList.replaceChildren();
+            const digits = Math.max(2, String(state.previewPhotos.length).length);
+            state.previewPhotos.forEach((item, index) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'preview-ticket-option';
+                button.setAttribute(
+                    'aria-label',
+                    '第 ' + (index + 1) + ' 张，共 ' +
+                        state.previewPhotos.length + ' 张，' +
+                        (item.footprint || '车票')
+                );
+
+                const number = document.createElement('span');
+                number.className = 'preview-ticket-option-index';
+                number.textContent = String(index + 1).padStart(digits, '0');
+                number.setAttribute('aria-hidden', 'true');
+
+                const frame = document.createElement('span');
+                frame.className = 'preview-ticket-option-frame';
+                const canvas = document.createElement('canvas');
+                canvas.setAttribute('aria-hidden', 'true');
+                if (!paintPreviewTicketOption(canvas, item)) {
+                    button.classList.add('is-loading');
+                }
+                const fallback = document.createElement('span');
+                fallback.className = 'preview-ticket-option-fallback';
+                fallback.textContent = '加载中';
+                fallback.setAttribute('aria-hidden', 'true');
+                frame.append(canvas, fallback);
+                button.append(number, frame);
+                button.addEventListener('click', () => {
+                    selectPreviewIndex(index);
+                });
+                previewTicketList.append(button);
+            });
+            previewTicketStripSignature = signature;
+        }
+
+        [...previewTicketList.children].forEach((button, index) => {
+            button.setAttribute(
+                'aria-current',
+                String(index === state.previewIndex)
+            );
+        });
+        previewTicketProgress.textContent =
+            (state.previewIndex + 1) + ' / ' + state.previewPhotos.length;
+        scrollActiveTicketOptionIntoView();
+    }
+
+    function renderPreviewTicketDeck(rectangle) {
+        const ticketSequence =
+            rectangle && rectangle.kind === 'transportTicket' &&
+            state.previewPhotos.length > 1;
+        previewTicketDeck.hidden = !ticketSequence;
+        if (!ticketSequence) {
+            previewTicketDeck.replaceChildren();
+            previewTicketDeckSignature = '';
+            return;
+        }
+
+        const signature =
+            state.previewPhotos.map(item => item.key).join('|');
+        if (signature !== previewTicketDeckSignature) {
+            previewTicketDeck.replaceChildren();
+            state.previewPhotos.forEach(item => {
+                const canvas = document.createElement('canvas');
+                canvas.className = 'preview-ticket-behind';
+                canvas.setAttribute('aria-hidden', 'true');
+                paintPreviewTicketOption(canvas, item);
+                previewTicketDeck.append(canvas);
+            });
+            previewTicketDeckSignature = signature;
+        }
+
+        [...previewTicketDeck.children].forEach((canvas, index) => {
+            const offset = index - state.previewIndex;
+            const distance = Math.abs(offset);
+            const visible = distance > 0 && distance <= 2;
+            canvas.style.setProperty(
+                '--deck-x',
+                (offset * 58) + 'px'
+            );
+            canvas.style.setProperty(
+                '--deck-y',
+                (distance * 10) + 'px'
+            );
+            canvas.style.setProperty(
+                '--deck-rotate',
+                (offset * 4.2) + 'deg'
+            );
+            canvas.style.setProperty(
+                '--deck-scale',
+                String(Math.max(0.86, 1 - distance * 0.055))
+            );
+            canvas.style.setProperty(
+                '--deck-opacity',
+                String(distance === 1 ? 0.72 :
+                    distance === 2 ? 0.34 : 0)
+            );
+            canvas.style.zIndex = String(8 - distance);
+            canvas.classList.toggle('is-visible', visible);
+        });
+    }
+
     function renderPreviewPhoto(rectangle) {
         const ticketLike = rectangle && (
             rectangle.kind === 'ticket' ||
             rectangle.kind === 'transportTicket'
         );
+        const transportTicket =
+            !!rectangle && rectangle.kind === 'transportTicket';
+        const ticketSequence =
+            transportTicket && state.previewPhotos.length > 1;
         preview.classList.toggle('is-ticket', ticketLike);
-        preview.classList.toggle('is-transport-ticket',
-            !!rectangle && rectangle.kind === 'transportTicket');
+        preview.classList.toggle('is-transport-ticket', transportTicket);
+        preview.classList.toggle('has-ticket-sequence', ticketSequence);
+        preview.setAttribute('aria-label', ticketLike ? '车票查看' : '图片查看');
         state.previewPhoto = rectangle;
         previewImageReady = false;
         previewImage.classList.remove('is-ready');
         // 墙上的缩略图已经解码到内存，直接画出来可立即响应切换。
         paintPreviewThumbnail(rectangle);
+        renderPreviewTicketDeck(rectangle);
         previewImage.alt =
-            state.previewGroup.city + '，' + rectangle.footprint;
+            state.previewGroup.city + '，' + rectangle.footprint +
+            (rectangle.kind === 'ticket' ? '，票根' :
+                transportTicket ? '，车票' : '');
         previewTitle.textContent = rectangle.footprint;
         const footprint = (state.previewGroup.footprints || []).find(item =>
             item.key === rectangle.footprintId
@@ -7949,21 +8168,29 @@ import {
             footprint && footprint.description || ''
         ).trim();
         previewDescription.textContent = description;
-        previewDescription.hidden = !description;
+        previewDescription.hidden = !description || ticketSequence;
         const hasSequence = state.previewPhotos.length > 1;
+        const useSideSwitch = hasSequence && !ticketSequence;
         previewMeta.textContent =
             state.previewGroup.city + '，' + formatDate(rectangle.createTime) +
             (rectangle.kind === 'ticket'
                 ? '，票根'
                 : rectangle.kind === 'transportTicket' ? '，车票' : '') +
-            (hasSequence
+            (hasSequence && !ticketSequence
                 ? '，' + (state.previewIndex + 1) + ' / ' +
                     state.previewPhotos.length
                 : '');
-        previewPrevBtn.hidden = !hasSequence;
-        previewNextBtn.hidden = !hasSequence;
+        previewPrevBtn.setAttribute('aria-label',
+            ticketLike ? '上一张车票' : '上一张照片');
+        previewNextBtn.setAttribute('aria-label',
+            ticketLike ? '下一张车票' : '下一张照片');
+        previewCloseBtn.setAttribute('aria-label',
+            ticketLike ? '关闭车票预览' : '关闭照片预览');
+        previewPrevBtn.hidden = !useSideSwitch;
+        previewNextBtn.hidden = !useSideSwitch;
         previewPrevBtn.disabled = false;
         previewNextBtn.disabled = false;
+        renderPreviewTicketStrip(rectangle);
         fitPreviewStage();
         previewImage.src = rectangle.item.url;
     }
@@ -8227,11 +8454,15 @@ import {
         state.previewGroup = null;
         state.previewPhotos = [];
         state.previewIndex = 0;
+        previewTicketStripSignature = '';
+        previewTicketDeckSignature = '';
+        previewSwipeStart = null;
         preview.classList.remove(
             'show',
             'is-opening',
             'is-content-visible',
-            'is-closing'
+            'is-closing',
+            'has-ticket-sequence'
         );
         preview.classList.remove('is-ticket');
         preview.classList.remove('is-transport-ticket');
@@ -8253,6 +8484,11 @@ import {
         previewImage.style.aspectRatio = '';
         previewDescription.textContent = '';
         previewDescription.hidden = true;
+        previewTicketStrip.hidden = true;
+        previewTicketList.replaceChildren();
+        previewTicketProgress.textContent = '';
+        previewTicketDeck.hidden = true;
+        previewTicketDeck.replaceChildren();
         previewPrevBtn.hidden = true;
         previewNextBtn.hidden = true;
         canvas.focus();
@@ -8288,6 +8524,29 @@ import {
         );
     }
 
+    function selectPreviewIndex(index) {
+        if (!state.previewPhoto ||
+            state.previewPhotos.length < 2 ||
+            preview.classList.contains('is-opening') ||
+            preview.classList.contains('is-closing')) {
+            return;
+        }
+        if (!Number.isInteger(index) || index < 0 ||
+            index >= state.previewPhotos.length) {
+            return;
+        }
+        if (index === state.previewIndex) {
+            scrollActiveTicketOptionIntoView();
+            return;
+        }
+        state.previewIndex = index;
+        stopPreviewTransition();
+        previewImageReady = false;
+        previewImage.classList.remove('is-ready');
+        renderPreviewPhoto(state.previewPhotos[state.previewIndex]);
+        preloadPreviewNeighbors();
+    }
+
     function movePreview(direction) {
         if (!state.previewPhoto ||
             state.previewPhotos.length < 2 ||
@@ -8296,13 +8555,9 @@ import {
             return;
         }
         const count = state.previewPhotos.length;
-        state.previewIndex =
-            (state.previewIndex + direction + count) % count;
-        stopPreviewTransition();
-        previewImageReady = false;
-        previewImage.classList.remove('is-ready');
-        renderPreviewPhoto(state.previewPhotos[state.previewIndex]);
-        preloadPreviewNeighbors();
+        selectPreviewIndex(
+            (state.previewIndex + direction + count) % count
+        );
     }
 
     function onWheel(event) {
@@ -8324,10 +8579,66 @@ import {
         zoomAt(point.x, point.y, Math.exp(-event.deltaY * 0.0015));
     }
 
+    function beginPreviewSwipe(event) {
+        if (!state.previewPhoto || state.previewPhotos.length < 2 ||
+            preview.classList.contains('is-opening') ||
+            preview.classList.contains('is-closing')) {
+            return;
+        }
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        previewSwipeStart = {
+            id: event.pointerId,
+            x: event.clientX,
+            y: event.clientY
+        };
+        try {
+            previewImageStage.setPointerCapture(event.pointerId);
+        } catch (error) {
+            // 指针已经离开目标时无需继续捕获。
+        }
+    }
+
+    function finishPreviewSwipe(event, cancelled) {
+        if (!previewSwipeStart ||
+            event.pointerId !== previewSwipeStart.id) {
+            return;
+        }
+        const dx = event.clientX - previewSwipeStart.x;
+        const dy = event.clientY - previewSwipeStart.y;
+        previewSwipeStart = null;
+        try {
+            if (previewImageStage.hasPointerCapture(event.pointerId)) {
+                previewImageStage.releasePointerCapture(event.pointerId);
+            }
+        } catch (error) {
+            // 指针已经结束。
+        }
+        if (cancelled) return;
+        if (Math.abs(dx) >= 44 &&
+            Math.abs(dx) > Math.abs(dy) * 1.2) {
+            movePreview(dx < 0 ? 1 : -1);
+        }
+    }
+
     function onKeyDown(event) {
         if (!root.classList.contains('show')) return;
         if (state.previewPhoto) {
-            if (event.key === 'Escape') closePreview();
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closePreview();
+            } else if (event.key === 'ArrowLeft') {
+                event.preventDefault();
+                movePreview(-1);
+            } else if (event.key === 'ArrowRight') {
+                event.preventDefault();
+                movePreview(1);
+            } else if (event.key === 'Home') {
+                event.preventDefault();
+                selectPreviewIndex(0);
+            } else if (event.key === 'End') {
+                event.preventDefault();
+                selectPreviewIndex(state.previewPhotos.length - 1);
+            }
             return;
         }
         if (wallYearOpen && event.key === 'Escape') {
@@ -8862,6 +9173,15 @@ import {
         previewCloseBtn.addEventListener('click', closePreview);
         previewPrevBtn.addEventListener('click', () => movePreview(-1));
         previewNextBtn.addEventListener('click', () => movePreview(1));
+        previewTicketPrev.addEventListener('click', () => movePreview(-1));
+        previewTicketNext.addEventListener('click', () => movePreview(1));
+        previewImageStage.addEventListener('pointerdown', beginPreviewSwipe);
+        previewImageStage.addEventListener('pointerup', event => {
+            finishPreviewSwipe(event, false);
+        });
+        previewImageStage.addEventListener('pointercancel', event => {
+            finishPreviewSwipe(event, true);
+        });
         previewImage.addEventListener('load', () => {
             if (!state.previewPhoto) return;
             try {

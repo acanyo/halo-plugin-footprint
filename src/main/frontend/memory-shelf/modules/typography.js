@@ -45,7 +45,7 @@ export var SANS = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto S
 export var TITLE = '"快看世界体", "PingFang SC", "Microsoft YaHei", sans-serif';
 // 订口（内侧）比外缘再多留的宽度：翻开之后文字不会挤进书脊那道暗角里。
 // 左右页由**页序的奇偶**决定（第 2s 页在左、第 1+2s 页在右），见 assignPageSides()。
-var PAGE_GUTTER_EXTRA = 9;
+export var PAGE_GUTTER_EXTRA = 9;
 // 3D 相册每页放几张照片（一个跨页两页 → 一跨 4 张，翻页次数减半）。
 // ⚠️ DOM 版相册另有 ALBUM_PER_PAGE（那个按每页 1 张，用户明确要求过），两套互不影响。
 export var BOOK_ALBUM_PER_PAGE = 2;

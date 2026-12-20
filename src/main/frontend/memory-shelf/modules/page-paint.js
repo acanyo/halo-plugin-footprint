@@ -7,6 +7,7 @@ import { PAGE_PAPER } from './constants.js';
 import { formatMonth } from './utils.js';
 import {
     pageMargins,
+    PAGE_GUTTER_EXTRA,
     SANS,
     TITLE,
     TOC_CITY_ROW_H,
@@ -16,6 +17,7 @@ import {
 } from './typography.js';
 import { makeCanvas } from './textures.js';
 import { drawCover } from './cover-art.js';
+import { layoutTicketStack } from './ticket-stack-layout.js';
 
 // ---------------- 页面内容（画到 canvas 上再当贴图） ----------------
 
@@ -272,46 +274,67 @@ function paintPage(canvas, spec) {
         ctx.fillText(spec.statsLine || '', tc, h - 52);
     }
 
-    // 车票页：与足迹照片彻底分开，独自一页展示这趟行程的全部车票。
+    // 车票页是紧跟在足迹记忆后的“票据附页”，不再复制足迹页的标题、地点和日期。
+    // 顶部只留一枚外侧书签，车票从下方票袋里露出，数量和操作提示都收在票袋中。
     else if (spec.kind === 'tickets') {
         ctx.textAlign = 'left';
         ctx.textBaseline = 'alphabetic';
+        var ticketOutward = spec.side === 'right';
+        var ticketTabW = 48;
+        var ticketTabH = 24;
+        var ticketTabY = 46;
+        var ticketTabX = ticketOutward
+            ? w - M.right - ticketTabW
+            : M.left;
+        ctx.fillStyle = 'rgba(127,92,61,0.11)';
+        ctx.fillRect(ticketTabX, ticketTabY, ticketTabW, ticketTabH);
         ctx.fillStyle = accent;
+        ctx.fillRect(ticketOutward ? ticketTabX + ticketTabW - 2 : ticketTabX,
+            ticketTabY, 2, ticketTabH);
         ctx.font = TYPE.label;
-        ctx.fillText('车票', M.left, 58);
-        ctx.fillStyle = ink;
-        ctx.font = fitFont(ctx, spec.title || '', innerW - 8, [34, 30, 26, 22]);
-        ctx.fillText(spec.title || '', M.left, 102);
-        var ticketMeta = [spec.kicker, spec.date, spec.address]
-            .filter(Boolean)
-            .join('，');
-        if (ticketMeta) {
-            ctx.fillStyle = muted;
-            ctx.font = TYPE.tiny;
-            ctx.fillText(trim(ctx, ticketMeta, innerW), M.left, 126);
-        }
+        ctx.textAlign = 'center';
+        ctx.fillText('车票', ticketTabX + ticketTabW / 2, ticketTabY + 17);
+        ctx.textAlign = 'left';
 
         var tickets = (spec.tickets || []).filter(function (ticket) {
             return ticket && ticket.url;
         });
         spec.ticketHits = [];
-        var ticketTop = 160;
-        var ticketBottom = h - 56;
-        var ticketAreaW = innerW;
+        var ticketBottom = 440;
+        var ticketPocketGap = 18;
+        var ticketPocketTop = ticketBottom + ticketPocketGap;
+        var ticketPocketH = 66;
+        var ticketTop = 92;
+        // 票面与票袋之间留 18px 呼吸间距，不再贴住图片。
+        // 票袋下沿正好落到页面 40px 下边距内，不会显得被页底顶住。
         var ticketAreaH = Math.max(160, ticketBottom - ticketTop);
+        var visibleBack = Math.min(3, Math.max(0, tickets.length - 1));
         var sample = tickets.length ? tickets[0].image : null;
         var sampleW = (sample && sample.naturalWidth) || 2;
         var sampleH = (sample && sample.naturalHeight) || 1;
-        var fit = Math.min(ticketAreaW / sampleW, ticketAreaH / sampleH);
-        var cardW = sampleW * fit;
-        var cardH = sampleH * fit;
-        var cardX = M.left + (innerW - cardW) / 2;
-        var cardY = ticketTop + (ticketAreaH - cardH) / 2;
-        var visibleBack = Math.min(3, Math.max(0, tickets.length - 1));
+        // 后层车票不再朝外缘越叠越远，而是向订口、向上扇开：
+        // 右页向左，左页向右，每层只占 3px；3 层合计 9px，正好落在订口额外预留里。
+        // 纵向每层抬高 7px，用页面中部的留白表现票叠厚度，不缩小主票，也不碰右侧书边。
+        var ticketLayout = layoutTicketStack({
+            innerLeft: M.left,
+            innerWidth: innerW,
+            areaTop: ticketTop,
+            areaHeight: ticketAreaH,
+            imageWidth: sampleW,
+            imageHeight: sampleH,
+            visibleBack: visibleBack,
+            side: spec.side,
+            gutterExtra: PAGE_GUTTER_EXTRA,
+            verticalAlign: 'bottom'
+        });
+        var cardW = ticketLayout.cardWidth;
+        var cardH = ticketLayout.cardHeight;
+        var cardX = ticketLayout.cardX;
+        var cardY = ticketLayout.cardY;
 
         var drawTicketPageCard = function (ticket, offset) {
-            var x = cardX + offset * 8;
-            var y = cardY + offset * 5;
+            var x = cardX + offset * ticketLayout.sideStep;
+            var y = cardY - offset * ticketLayout.upStep;
             ctx.save();
             if (ticket.image) {
                 // 车票 PNG 自带透明撕口与圆角；不能再垫矩形底色，否则叠放时
@@ -341,16 +364,71 @@ function paintPage(canvas, spec) {
         }
         if (tickets.length) drawTicketPageCard(tickets[0], 0);
         spec.ticketHits.push({
-            x: cardX,
-            y: cardY,
-            w: cardW + visibleBack * 8,
-            h: cardH + visibleBack * 5,
+            x: ticketLayout.artworkX,
+            y: ticketLayout.artworkY,
+            w: ticketLayout.artworkWidth,
+            h: ticketLayout.artworkHeight,
             index: 0
         });
+
+        // 票袋画在车票之后，用一整条纸面遮住票面下沿，形成真正“收进去”的层次。
+        var pocketRadius = 9;
+        var pocketRight = M.left + innerW;
+        var pocketBottom = ticketPocketTop + ticketPocketH;
+        ctx.beginPath();
+        ctx.moveTo(M.left + pocketRadius, ticketPocketTop);
+        ctx.lineTo(pocketRight - pocketRadius, ticketPocketTop);
+        ctx.quadraticCurveTo(pocketRight, ticketPocketTop,
+            pocketRight, ticketPocketTop + pocketRadius);
+        ctx.lineTo(pocketRight, pocketBottom - pocketRadius);
+        ctx.quadraticCurveTo(pocketRight, pocketBottom,
+            pocketRight - pocketRadius, pocketBottom);
+        ctx.lineTo(M.left + pocketRadius, pocketBottom);
+        ctx.quadraticCurveTo(M.left, pocketBottom,
+            M.left, pocketBottom - pocketRadius);
+        ctx.lineTo(M.left, ticketPocketTop + pocketRadius);
+        ctx.quadraticCurveTo(M.left, ticketPocketTop,
+            M.left + pocketRadius, ticketPocketTop);
+        ctx.closePath();
+        ctx.save();
+        ctx.shadowColor = 'rgba(59,49,40,0.16)';
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = -2;
+        ctx.fillStyle = 'rgba(247,241,230,0.985)';
+        ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(127,92,61,0.24)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        // 袋口留一道很轻的亮边，不抢车票，只帮助辨认前后遮挡。
+        ctx.strokeStyle = 'rgba(255,255,255,0.72)';
+        ctx.beginPath();
+        ctx.moveTo(M.left + pocketRadius + 3, ticketPocketTop + 2.5);
+        ctx.lineTo(pocketRight - pocketRadius - 3, ticketPocketTop + 2.5);
+        ctx.stroke();
+
+        var pocketTextY = ticketPocketTop + 39;
+        ctx.fillStyle = accent;
+        ctx.font = TYPE.label;
+        ctx.textAlign = 'left';
+        ctx.fillText('共 ' + tickets.length + ' 张', M.left + 14, pocketTextY);
         ctx.textAlign = 'center';
         ctx.fillStyle = muted;
         ctx.font = TYPE.tiny;
-        ctx.fillText('点击车票查看全部', w / 2, h - 32);
+        ctx.fillText('点击车票查看全部', M.left + innerW / 2, pocketTextY);
+        if (spec.pageNo) {
+            ctx.textAlign = 'right';
+            ctx.fillStyle = 'rgba(59,49,40,0.68)';
+            ctx.font = TYPE.folio;
+            ctx.fillText(String(spec.pageNo), pocketRight - 14, pocketTextY - 1);
+        }
+        spec.ticketHits.push({
+            x: M.left,
+            y: ticketPocketTop,
+            w: innerW,
+            h: ticketPocketH,
+            index: 0
+        });
         ctx.textAlign = 'left';
     }
 
@@ -587,7 +665,8 @@ function paintPage(canvas, spec) {
     ctx.textBaseline = 'alphabetic';
     var headText = spec.side === 'right' ? spec.headRight : spec.headLeft;
     var outward = spec.side === 'right';       // 右页：外缘在右边
-    if (headText) {
+    // 车票附页用外侧书签代替普通书眉，也不再复制地名。
+    if (headText && spec.kind !== 'tickets') {
         ctx.fillStyle = 'rgba(59,49,40,0.68)';   // 书眉：0.5 太淡，斜看几乎看不见
         ctx.font = TYPE.folio;
         ctx.textAlign = outward ? 'right' : 'left';
@@ -600,7 +679,8 @@ function paintPage(canvas, spec) {
         ctx.lineTo(w - M.right, M.top - 10);
         ctx.stroke();
     }
-    if (spec.pageNo) {
+    // 车票页的页码已经融入票袋，不再占普通页脚。
+    if (spec.pageNo && spec.kind !== 'tickets') {
         ctx.fillStyle = 'rgba(59,49,40,0.68)';   // 页码：同上
         ctx.font = TYPE.folio;
         ctx.textAlign = outward ? 'right' : 'left';

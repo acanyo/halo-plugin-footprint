@@ -431,10 +431,27 @@
                         aria-label="上一张照片" hidden>‹</button>
                 <figure>
                     <div class="preview-image-stage">
+                        <div id="previewTicketDeck"
+                             class="preview-ticket-deck"
+                             aria-hidden="true" hidden></div>
                         <canvas id="previewThumbCanvas"
                                 class="preview-thumb-image"
                                 aria-hidden="true"></canvas>
                         <img id="previewImage" alt="">
+                    </div>
+                    <div id="previewTicketStrip" class="preview-ticket-strip" hidden>
+                        <div class="preview-ticket-strip-head">
+                            <span>同一足迹的车票</span>
+                            <div class="preview-ticket-nav">
+                                <button id="previewTicketPrev" type="button"
+                                        aria-label="上一张车票">‹</button>
+                                <span id="previewTicketProgress"></span>
+                                <button id="previewTicketNext" type="button"
+                                        aria-label="下一张车票">›</button>
+                            </div>
+                        </div>
+                        <div id="previewTicketList" class="preview-ticket-list"
+                             role="group" aria-label="切换同一足迹的车票"></div>
                     </div>
                     <figcaption>
                         <strong id="previewTitle"></strong>

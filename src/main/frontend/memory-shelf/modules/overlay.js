@@ -16,7 +16,7 @@ import { backToChapters, turnAlbum, stepPhoto, hidePhoto, photoOpen } from './al
 import { book } from './book-rig.js';
 import { bookSpreads } from './book-open.js';
 import { turnToPage, turnBookPage, exitBookMode, beginClose } from './page-turn.js';
-import { closeTicketFan, isTicketFanOpen, stepTicketFan } from './ticket-fan.js';
+import { closeTicketFan, isTicketFanOpen, jumpTicketFan, stepTicketFan } from './ticket-fan.js';
 import { featureEntryEnabled } from '../../shared/feature-flags.js';
 
 // ---------------- 开关与键盘 ----------------
@@ -241,6 +241,12 @@ export function onKeydown(event) {
         } else if (event.key === 'ArrowRight') {
             event.preventDefault();
             stepTicketFan(1);
+        } else if (event.key === 'Home') {
+            event.preventDefault();
+            jumpTicketFan(0);
+        } else if (event.key === 'End') {
+            event.preventDefault();
+            jumpTicketFan(Number.MAX_SAFE_INTEGER);
         }
         return;
     }
