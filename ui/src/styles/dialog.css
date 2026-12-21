@@ -5,8 +5,10 @@
     align-items: center;
     gap: 14px;
     margin-bottom: 8px;
-    padding: 14px;
-    border: 1px solid var(--fp-border);
+    /* Halo 2.28 的 formkit-stack 会覆写首个直接子项的上下内边距。 */
+    padding: 14px !important;
+    /* 同一宿主规则还会清掉首个直接子项的顶部边框。 */
+    border: 1px solid var(--fp-border) !important;
     border-radius: var(--fp-control-radius);
     background: var(--fp-sidebar);
   }
@@ -56,8 +58,30 @@
     font-size: 12px;
     line-height: 1.7;
   }
+  /*
+   * Halo 2.28 改为只在 FormKit 表单的直接子项之间留出 16px；分组布局多包了一层
+   * div 后，字段标题会紧贴上一个控件。恢复旧版字段间距，并让每组首项贴齐标题。
+   */
+  .fp-dialog .fp-form-section :where(.formkit-outer) {
+    padding-top: 1rem;
+  }
   .fp-dialog .fp-form-section :where(.formkit-outer):first-child {
     padding-top: 0;
+  }
+  /*
+   * Halo 2.28 的附件添加按钮带 size-full。多行图片网格中，百分比高度会把末行
+   * 撑高，并让同一行的图片一起纵向拉伸；这里固定为按图片自身比例排列。
+   */
+  .fp-dialog .formkit-outer[data-type="attachment"] .formkit-inner > div {
+    align-items: flex-start !important;
+  }
+  .fp-dialog
+    .formkit-outer[data-type="attachment"]
+    .formkit-inner
+    > div
+    > :not([data-draggable])
+    > button {
+    height: auto !important;
   }
   /* 与 FormKit 输入框同宽（控制台把 .formkit-inner 限制在 31em） */
   .fp-dialog .fp-location {
