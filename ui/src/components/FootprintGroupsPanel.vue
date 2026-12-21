@@ -211,7 +211,7 @@ async function updateGroupAnnotations(
   group: FootprintGroup,
   patch: { pinned?: boolean; sortOrder?: number },
 ) {
-  const annotations = { ...(group.metadata.annotations || {}) };
+  const annotations = { ...group.metadata.annotations };
   if (patch.pinned !== undefined) {
     annotations[GROUP_PINNED_ANNOTATION] = String(patch.pinned);
   }
@@ -489,7 +489,7 @@ defineExpose({
                 : "从已有足迹中选出几个地点，创建第一段旅程或主题收藏。"
             }}
           </p>
-          <VButton v-if="!groups.length" type="primary" @click="openCreate()">
+          <VButton v-if="!groups.length" color="primary" @click="openCreate()">
             新建旅程或收藏
           </VButton>
         </div>

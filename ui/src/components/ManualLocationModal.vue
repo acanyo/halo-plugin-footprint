@@ -79,7 +79,7 @@ async function submit() {
       :visible="visible"
       :width="500"
       title="手动修正经纬度"
-      :mask-closable="false"
+      :layer-closable="false"
       @update:visible="emit('update:visible', $event)"
     >
       <div class="fp-dialog">
@@ -107,7 +107,7 @@ async function submit() {
       <template #footer>
         <VSpace class="fp-dialog">
           <VButton @click="close">取消</VButton>
-          <VButton type="secondary" :loading="saving" @click="submit">保存</VButton>
+          <VButton color="secondary" :loading="saving" @click="submit">保存</VButton>
         </VSpace>
       </template>
     </VModal>

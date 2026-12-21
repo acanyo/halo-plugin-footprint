@@ -1,4 +1,5 @@
 /* 足迹管理页：顶部模块切换、我的旅途集面板、成员选择器。 */
+@layer halo-plugins.footprint {
 .fp-management-tabs {
   display: flex;
   align-items: center;
@@ -43,8 +44,8 @@
   background: var(--fp-text);
 }
 .fp-management-tabs button:focus-visible {
-  border-radius: 6px;
-  outline: 2px solid var(--fp-muted);
+  border-radius: var(--ui-radius-md);
+  outline: 2px solid var(--fp-ring);
   outline-offset: -2px;
 }
 
@@ -69,8 +70,8 @@
   width: 100%;
   height: 34px;
   padding: 0 12px;
-  border: 1px solid var(--fp-border);
-  border-radius: 8px;
+  border: 1px solid var(--fp-input-border);
+  border-radius: var(--ui-radius-lg);
   outline: none;
   background: var(--fp-bg);
   color: var(--fp-text);
@@ -79,8 +80,8 @@
 }
 .fp-groups-search input:focus-visible,
 .fp-group-picker-toolbar input:focus-visible {
-  border-color: var(--fp-muted);
-  box-shadow: 0 0 0 2px var(--fp-subtle);
+  border-color: var(--fp-ring);
+  box-shadow: 0 0 0 2px var(--fp-accent-bg);
 }
 
 .fp-group-grid {
@@ -580,7 +581,7 @@
 .fp-group-preview-body dd {
   color: var(--fp-muted);
 }
-.sr-only {
+.fp-workbench .sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -835,8 +836,8 @@
   width: 100%;
   height: 36px;
   padding: 0 11px;
-  border: 1px solid var(--fp-border);
-  border-radius: 8px;
+  border: 1px solid var(--fp-input-border);
+  border-radius: var(--ui-radius-lg);
   outline: none;
   background: var(--fp-bg);
   color: var(--fp-text);
@@ -844,7 +845,7 @@
   font-size: 13px;
 }
 .fp-member-search input:focus-visible {
-  border-color: var(--fp-accent);
+  border-color: var(--fp-ring);
   box-shadow: 0 0 0 2px var(--fp-accent-bg);
 }
 .fp-member-filters {
@@ -857,8 +858,8 @@
   width: 78px;
   height: 36px;
   padding: 0 5px;
-  border: 1px solid var(--fp-border);
-  border-radius: 7px;
+  border: 1px solid var(--fp-input-border);
+  border-radius: var(--ui-radius-md);
   background: var(--fp-bg);
   color: var(--fp-text);
   font: inherit;
@@ -1096,9 +1097,9 @@
   min-width: 0;
   padding: 13px;
   border: 1px solid var(--fp-border);
-  border-radius: 14px;
+  border-radius: var(--fp-radius);
   background: var(--fp-bg);
-  box-shadow: 0 8px 24px rgb(15 23 42 / 5%);
+  box-shadow: var(--ui-shadow-sm);
   transition:
     border-color 180ms,
     box-shadow 180ms,
@@ -1147,12 +1148,12 @@
   color: var(--fp-accent);
 }
 .fp-wish-status[data-status="booked"] {
-  background: var(--fp-accent);
-  color: white;
+  background: var(--fp-accent-solid);
+  color: var(--fp-accent-fg);
 }
 .fp-wish-status[data-status="visited"] {
-  background: var(--fp-success-bg, var(--fp-subtle));
-  color: var(--fp-success, var(--fp-text));
+  background: var(--fp-success-bg);
+  color: var(--fp-success);
 }
 .fp-wish-region {
   margin: 5px 0 0;
@@ -1228,4 +1229,5 @@
   .fp-wish-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 }
