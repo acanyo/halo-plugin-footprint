@@ -402,7 +402,7 @@ function handleOpenFrontend() {
                 <VButton size="sm" @click="handleCreateGroup(selectedFootprints)">
                   新建旅程或收藏
                 </VButton>
-                <VButton size="sm" type="danger" @click="handleDeleteInBatch">删除</VButton>
+                <VButton size="sm" color="danger" @click="handleDeleteInBatch">删除</VButton>
                 <VButton size="sm" @click="clearSelection">取消</VButton>
               </div>
               <SearchInput v-else v-model="keyword" placeholder="搜索名称、地址或省市" />

@@ -332,7 +332,7 @@ function handleManualInput() {
     :visible="visible"
     :width="850"
     :title="modalTitle"
-    :mask-closable="false"
+    :layer-closable="false"
     mount-to-body
     @update:visible="onVisibleChange"
   >
@@ -379,7 +379,7 @@ function handleManualInput() {
     <template #footer>
       <VSpace class="fp-dialog">
         <VButton @click="onVisibleChange(false)">取消</VButton>
-        <VButton type="secondary" :loading="saving" :disabled="!isFormValid" @click="handleSubmit">
+        <VButton color="secondary" :loading="saving" :disabled="!isFormValid" @click="handleSubmit">
           {{ isUpdateMode ? "保存" : "创建" }}
         </VButton>
       </VSpace>
@@ -392,7 +392,7 @@ function handleManualInput() {
       v-model:visible="showManualInput"
       :width="500"
       title="手动输入经纬度"
-      :mask-closable="false"
+      :layer-closable="false"
     >
       <div class="fp-dialog">
         <p class="fp-muted" style="margin-bottom: 8px">
@@ -422,7 +422,7 @@ function handleManualInput() {
       <template #footer>
         <VSpace class="fp-dialog">
           <VButton @click="showManualInput = false">取消</VButton>
-          <VButton type="secondary" @click="handleManualInput">继续保存</VButton>
+          <VButton color="secondary" @click="handleManualInput">继续保存</VButton>
         </VSpace>
       </template>
     </VModal>

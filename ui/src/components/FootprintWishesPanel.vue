@@ -368,7 +368,7 @@ defineExpose({
                 : "记录第一个尚未到访的地点，并通过地图选择位置。"
             }}
           </p>
-          <VButton v-if="!wishes.length" type="primary" @click="openCreate">
+          <VButton v-if="!wishes.length" color="primary" @click="openCreate">
             新建未来足迹
           </VButton>
         </div>

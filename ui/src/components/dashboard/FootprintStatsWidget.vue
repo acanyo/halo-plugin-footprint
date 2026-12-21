@@ -310,197 +310,190 @@ const wrapperTag = computed(() => (navigable.value ? "RouterLink" : "div"));
 </template>
 
 <style scoped>
-/* 小组件的关键版式走自己的 CSS：不依赖控制台那份 Tailwind 里恰好有没有某个工具类。
- * 配色与足迹管理页（styles/tokens.css）同一套中性色板；仪表盘不加载那份样式，所以这里自带变量。 */
-.fp-widget {
-  --fp-sidebar: #f9f9f9;
-  --fp-subtle: #f4f4f4;
-  --fp-text: #0d0d0d;
-  --fp-muted: #646464;
-  --fp-faint: #8f8f8f;
-  --fp-accent: #267566;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-  height: 100%;
-  padding: 16px;
-  overflow: hidden;
-  /* RouterLink 渲染出来是 <a>：抹掉浏览器默认的链接样式 */
-  color: inherit;
-  text-decoration: none;
-}
-.fp-widget--clickable {
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-.fp-widget--clickable:hover {
-  background: var(--fp-sidebar);
-}
-.fp-widget__total {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-.fp-widget__total-value {
-  font-size: 2rem;
-  line-height: 1;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--fp-text);
-  font-variant-numeric: tabular-nums;
-}
-.fp-widget__total-unit {
-  padding-bottom: 2px;
-  font-size: 12px;
-  color: var(--fp-muted);
-}
-.fp-widget__muted {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--fp-muted);
-}
-.fp-widget__coverage {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.fp-widget__facts {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-}
-.fp-widget__fact {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-}
-.fp-widget__fact-label {
-  font-size: 11px;
-  color: var(--fp-faint);
-}
-.fp-widget__fact-value {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fp-text);
-  font-variant-numeric: tabular-nums;
-}
-.fp-widget__coverage-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11px;
-  color: var(--fp-faint);
-  font-variant-numeric: tabular-nums;
-}
-.fp-widget__bar {
-  display: block;
-  height: 8px;
-  border-radius: 9999px;
-  background: var(--fp-subtle);
-  overflow: hidden;
-}
-.fp-widget__bar--grow {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.fp-widget__bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: 9999px;
-  background: var(--fp-accent);
-  transition: width 0.3s ease;
-}
-.fp-widget__latest {
-  margin: auto 0 0;
-  font-size: 12px;
-  color: var(--fp-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.fp-widget__latest-value {
-  color: var(--fp-text);
-}
-.fp-widget__ranks {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.fp-widget__rank {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-}
-.fp-widget__rank-name {
-  width: 3.5rem;
-  flex: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--fp-muted);
-}
-.fp-widget__rank-count {
-  width: 2rem;
-  flex: none;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: var(--fp-muted);
-}
-.fp-widget__footer {
-  margin: auto 0 0;
-  text-align: right;
-  font-size: 12px;
-  color: var(--fp-accent);
-}
-.fp-widget__skeleton {
-  height: 12px;
-  width: 60%;
-  border-radius: 6px;
-  background: var(--fp-subtle);
-  animation: fp-widget-pulse 1.4s ease-in-out infinite;
-}
-.fp-widget__skeleton--lg {
-  height: 32px;
-  width: 40%;
-}
-.fp-widget__retry {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 12px;
-  color: var(--fp-accent);
-  cursor: pointer;
-}
-@keyframes fp-widget-pulse {
-  0%,
-  100% {
-    opacity: 1;
+/* 小组件的关键版式走自己的 CSS，颜色与圆角统一消费 Halo 2.28 运行时 `--ui-*` 变量。 */
+@layer halo-plugins.footprint {
+  .fp-widget {
+    --fp-sidebar: var(--ui-color-surface-hover);
+    --fp-subtle: var(--ui-color-surface-muted);
+    --fp-text: var(--ui-color-foreground);
+    --fp-muted: var(--ui-color-foreground-muted);
+    --fp-faint: var(--ui-color-foreground-subtle);
+    --fp-accent: var(--ui-color-primary-strong);
+    --fp-accent-bar: var(--ui-color-primary);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    height: 100%;
+    padding: 16px;
+    overflow: hidden;
+    /* RouterLink 渲染出来是 <a>：抹掉浏览器默认的链接样式 */
+    color: inherit;
+    text-decoration: none;
   }
-  50% {
-    opacity: 0.45;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .fp-widget__bar-fill,
   .fp-widget--clickable {
-    transition: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+  }
+  .fp-widget--clickable:hover {
+    background: var(--fp-sidebar);
+  }
+  .fp-widget__total {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .fp-widget__total-value {
+    font-size: 2rem;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--fp-text);
+    font-variant-numeric: tabular-nums;
+  }
+  .fp-widget__total-unit {
+    padding-bottom: 2px;
+    font-size: 12px;
+    color: var(--fp-muted);
+  }
+  .fp-widget__muted {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--fp-muted);
+  }
+  .fp-widget__coverage {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .fp-widget__facts {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+  }
+  .fp-widget__fact {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+  .fp-widget__fact-label {
+    font-size: 11px;
+    color: var(--fp-faint);
+  }
+  .fp-widget__fact-value {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--fp-text);
+    font-variant-numeric: tabular-nums;
+  }
+  .fp-widget__coverage-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--fp-faint);
+    font-variant-numeric: tabular-nums;
+  }
+  .fp-widget__bar {
+    display: block;
+    height: 8px;
+    border-radius: 9999px;
+    background: var(--fp-subtle);
+    overflow: hidden;
+  }
+  .fp-widget__bar--grow {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .fp-widget__bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: 9999px;
+    background: var(--fp-accent-bar);
+    transition: width 0.3s ease;
+  }
+  .fp-widget__latest {
+    margin: auto 0 0;
+    font-size: 12px;
+    color: var(--fp-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fp-widget__latest-value {
+    color: var(--fp-text);
+  }
+  .fp-widget__ranks {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .fp-widget__rank {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .fp-widget__rank-name {
+    width: 3.5rem;
+    flex: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fp-muted);
+  }
+  .fp-widget__rank-count {
+    width: 2rem;
+    flex: none;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--fp-muted);
+  }
+  .fp-widget__footer {
+    margin: auto 0 0;
+    text-align: right;
+    font-size: 12px;
+    color: var(--fp-accent);
   }
   .fp-widget__skeleton {
-    animation: none;
+    height: 12px;
+    width: 60%;
+    border-radius: var(--ui-radius-md);
+    background: var(--fp-subtle);
+    animation: footprint-widget-pulse 1.4s ease-in-out infinite;
   }
-}
-
-:where(.dark, [data-theme='dark'], [data-color-scheme='dark']) .fp-widget {
-  --fp-sidebar: #171717;
-  --fp-subtle: #2f2f2f;
-  --fp-text: #ececec;
-  --fp-muted: #a0a0a0;
-  --fp-faint: #898989;
-  --fp-accent: #89c7b2;
+  .fp-widget__skeleton--lg {
+    height: 32px;
+    width: 40%;
+  }
+  .fp-widget__retry {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 12px;
+    color: var(--fp-accent);
+    cursor: pointer;
+  }
+  @keyframes footprint-widget-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.45;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fp-widget__bar-fill,
+    .fp-widget--clickable {
+      transition: none;
+    }
+    .fp-widget__skeleton {
+      animation: none;
+    }
+  }
 }
 </style>

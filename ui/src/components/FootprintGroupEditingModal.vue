@@ -316,7 +316,7 @@ async function save() {
       submit.spec.sortOrder = Number(submit.spec.sortOrder);
     }
     submit.metadata.annotations = {
-      ...(submit.metadata.annotations || {}),
+      ...submit.metadata.annotations,
       [UPDATED_AT_ANNOTATION]: new Date().toISOString(),
     };
 
@@ -348,7 +348,7 @@ async function save() {
     :visible="visible"
     :title="modalTitle"
     :width="1120"
-    :mask-closable="false"
+    :layer-closable="false"
     mount-to-body
     @update:visible="handleVisibleChange"
   >
@@ -601,7 +601,7 @@ async function save() {
       <VSpace>
         <VButton :disabled="saving" @click="requestClose">取消</VButton>
         <VButton
-          type="primary"
+          color="primary"
           :loading="saving"
           :disabled="!validation.ok || saving"
           @click="save"

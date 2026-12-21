@@ -210,7 +210,7 @@ watch(
     :visible="visible"
     :width="880"
     title="地图选点"
-    :mask-closable="false"
+    :layer-closable="false"
     @update:visible="onVisibleChange"
   >
     <div class="fp-dialog fp-picker">
@@ -255,7 +255,7 @@ watch(
       <VSpace class="fp-dialog">
         <VButton @click="onVisibleChange(false)">取消</VButton>
         <VButton
-          type="secondary"
+          color="secondary"
           :disabled="!picked || resolving"
           :loading="resolving"
           @click="handleConfirm"

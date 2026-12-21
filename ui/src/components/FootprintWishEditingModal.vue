@@ -245,7 +245,7 @@ async function save() {
       submit.spec.realizedGroupName = "";
     }
     submit.metadata.annotations = {
-      ...(submit.metadata.annotations || {}),
+      ...submit.metadata.annotations,
       [UPDATED_AT_ANNOTATION]: new Date().toISOString(),
     };
 
@@ -273,7 +273,7 @@ async function save() {
     :visible="visible"
     :title="isUpdateMode ? '编辑未来足迹' : '新建未来足迹'"
     :width="980"
-    :mask-closable="false"
+    :layer-closable="false"
     mount-to-body
     @update:visible="handleVisibleChange"
   >
@@ -529,7 +529,7 @@ async function save() {
     <template #footer>
       <VSpace>
         <VButton :disabled="saving" @click="requestClose">取消</VButton>
-        <VButton type="primary" :loading="saving" @click="save">
+        <VButton color="primary" :loading="saving" @click="save">
           {{ isUpdateMode ? "保存修改" : "创建" }}
         </VButton>
       </VSpace>
