@@ -6,18 +6,45 @@
  * 只负责渲染一条足迹并把动作原样抛给父级，自己不做任何请求，也不持有状态。
  */
 
-import { VDropdown, VDropdownItem } from "@halo-dev/components";
+import { computed } from "vue";
+import { VButton, VDropdownItem, VEntity, VEntityField, VTag } from "@halo-dev/components";
 import RiImageLine from "~icons/ri/image-line";
-import RiMore2Line from "~icons/ri/more-2-line";
 import RiPencilLine from "~icons/ri/pencil-line";
 import { formatDatetime } from "@/utils/date";
 import type { Footprint } from "@/api/models";
 
-defineProps<{
-  footprint: Footprint;
-  selected: boolean;
-  geocoding: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    footprint: Footprint;
+    selected: boolean;
+    geocoding: boolean;
+    showOrganizeIssues?: boolean;
+  }>(),
+  {
+    showOrganizeIssues: false,
+  },
+);
+
+function imageUrl(value: unknown) {
+  if (typeof value === "string") return value.trim();
+  if (!value || typeof value !== "object") return "";
+  const image = value as { url?: unknown; src?: unknown; thumbnail?: unknown };
+  return String(image.url || image.src || image.thumbnail || "").trim();
+}
+
+const hasGalleryImage = computed(() =>
+  Array.isArray(props.footprint.spec.galleryImages)
+    ? props.footprint.spec.galleryImages.some((image) => !!imageUrl(image))
+    : false,
+);
+const missingPhoto = computed(
+  () => !String(props.footprint.spec.image || "").trim() && !hasGalleryImage.value,
+);
+const missingTicket = computed(() => !String(props.footprint.spec.ticketImage || "").trim());
+const missingTransportTicket = computed(() => {
+  const images = props.footprint.spec.transportTicketImages;
+  return !Array.isArray(images) || !images.some((image) => !!imageUrl(image));
+});
 
 const emit = defineEmits<{
   (e: "update:selected", value: boolean): void;
@@ -28,73 +55,86 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <li class="fp-row" :class="{ 'is-selected': selected }">
-    <input
-      :checked="selected"
-      type="checkbox"
-      :aria-label="`选择 ${footprint.spec.name}`"
-      @change="emit('update:selected', ($event.target as HTMLInputElement).checked)"
-    />
-    <span class="fp-row-thumb">
-      <img v-if="footprint.spec.image" :src="footprint.spec.image" alt="" loading="lazy" />
-      <RiImageLine v-else width="18" height="18" aria-hidden="true" />
-    </span>
-
-    <div class="fp-row-main">
-      <div class="fp-row-title">
-        <button type="button" @click="emit('edit', footprint)">{{ footprint.spec.name }}</button>
-        <span v-if="footprint.spec.footprintType" class="fp-tag">
-          {{ footprint.spec.footprintType }}
-        </span>
-        <span
-          v-if="!footprint.spec.image && !footprint.spec.galleryImages?.length"
-          class="fp-tag is-muted"
-        >
-          待补照片
-        </span>
-        <span
-          v-if="footprint.metadata.deletionTimestamp"
-          v-tooltip="'删除中'"
-          class="fp-status-dot is-warning"
-        />
-      </div>
-      <p class="fp-row-sub">{{ footprint.spec.address || "未填写地址" }}</p>
-    </div>
-
-    <span class="fp-row-cell" :class="{ 'is-missing': !footprint.spec.province }">
-      {{
-        [footprint.spec.province, footprint.spec.city].filter(Boolean).join(" · ") ||
-        "省 / 市未解析"
-      }}
-    </span>
-    <span class="fp-row-cell is-coords fp-num">
-      {{ footprint.spec.longitude }}, {{ footprint.spec.latitude }}
-    </span>
-    <span class="fp-row-cell is-date fp-num">
-      {{ formatDatetime(footprint.spec.createTime) }}
-    </span>
-
-    <div class="fp-row-actions">
-      <button
-        v-tooltip="'编辑'"
-        type="button"
-        class="fp-icon-button"
-        aria-label="编辑"
+  <VEntity class="fp-row" :is-selected="selected">
+    <template #checkbox>
+      <input
+        :checked="selected"
+        type="checkbox"
+        :aria-label="`选择 ${footprint.spec.name}`"
+        @change="emit('update:selected', ($event.target as HTMLInputElement).checked)"
+      />
+    </template>
+    <template #start>
+      <span class="fp-row-thumb">
+        <img v-if="footprint.spec.image" :src="footprint.spec.image" alt="" loading="lazy" />
+        <RiImageLine v-else width="18" height="18" aria-hidden="true" />
+      </span>
+      <VEntityField
+        class="fp-row-main"
+        :title="footprint.spec.name"
+        :description="footprint.spec.address || '未填写地址'"
         @click="emit('edit', footprint)"
       >
-        <RiPencilLine width="16" height="16" />
-      </button>
-      <VDropdown>
-        <button type="button" class="fp-icon-button" aria-label="更多操作">
-          <RiMore2Line width="16" height="16" />
-        </button>
-        <template #popper>
-          <VDropdownItem @click="emit('update-location', footprint)">手动修正经纬度</VDropdownItem>
-          <VDropdownItem :disabled="geocoding" @click="emit('geocode', footprint)">
-            重新解析省 / 市
-          </VDropdownItem>
+        <template #extra>
+          <div class="fp-row-tags">
+            <VTag v-if="footprint.spec.footprintType" size="md" color="neutral" variant="outline">
+              {{ footprint.spec.footprintType }}
+            </VTag>
+            <VTag
+              v-if="missingPhoto"
+              size="md"
+              color="warning"
+              variant="outline"
+            >
+              待补照片
+            </VTag>
+            <template v-if="showOrganizeIssues">
+              <VTag v-if="missingTicket" size="md" color="warning" variant="outline">
+                待补票根
+              </VTag>
+              <VTag v-if="missingTransportTicket" size="md" color="warning" variant="outline">
+                待补车票
+              </VTag>
+            </template>
+            <span
+              v-if="footprint.metadata.deletionTimestamp"
+              v-tooltip="'删除中'"
+              class="fp-status-dot is-warning"
+            />
+          </div>
         </template>
-      </VDropdown>
-    </div>
-  </li>
+      </VEntityField>
+    </template>
+    <template #end>
+      <span class="fp-row-cell is-province" :class="{ 'is-missing': !footprint.spec.province }">
+        {{
+          [footprint.spec.province, footprint.spec.city].filter(Boolean).join(" · ") ||
+          "省 / 市未解析"
+        }}
+      </span>
+      <span class="fp-row-cell is-coords fp-num">
+        {{ footprint.spec.longitude }}, {{ footprint.spec.latitude }}
+      </span>
+      <span class="fp-row-cell is-date fp-num">
+        {{ formatDatetime(footprint.spec.createTime) }}
+      </span>
+      <VButton
+        variant="ghost"
+        size="sm"
+        shape="circle"
+        label="编辑"
+        @click="emit('edit', footprint)"
+      >
+        <template #icon>
+          <RiPencilLine />
+        </template>
+      </VButton>
+    </template>
+    <template #dropdownItems>
+      <VDropdownItem @click="emit('update-location', footprint)">手动修正经纬度</VDropdownItem>
+      <VDropdownItem :disabled="geocoding" @click="emit('geocode', footprint)">
+        重新解析省 / 市
+      </VDropdownItem>
+    </template>
+  </VEntity>
 </template>

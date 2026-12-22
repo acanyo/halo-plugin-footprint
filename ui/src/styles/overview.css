@@ -99,58 +99,11 @@
     border-radius: var(--fp-radius);
     background: var(--fp-bg);
   }
-  .fp-segmented {
-    display: inline-flex;
-    padding: 3px;
-    border-radius: 999px;
-    background: var(--fp-subtle);
-  }
-  .fp-segmented button {
-    min-height: 28px;
-    padding: 3px 12px;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--fp-muted);
-    font: inherit;
-    font-size: 12px;
-    cursor: pointer;
-  }
-  .fp-segmented button[aria-pressed="true"] {
-    background: var(--ui-color-surface-elevated);
-    color: var(--fp-text);
-    font-weight: 550;
-    box-shadow: var(--ui-shadow-xs);
-  }
   .fp-search {
-    display: flex;
-    align-items: center;
-    gap: 8px;
     width: 220px;
-    height: var(--fp-control-height);
-    padding: 0 11px;
-    border: 1px solid var(--fp-input-border);
-    border-radius: var(--fp-control-radius);
-    background: var(--fp-bg);
-    color: var(--fp-muted);
   }
-  .fp-search:focus-within {
-    border-color: var(--fp-ring);
-    outline: 2px solid var(--fp-accent-bg);
-    outline-offset: 0;
-  }
-  .fp-search input {
-    width: 100%;
-    min-width: 0;
-    height: 100%;
-    padding: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    box-shadow: none;
-    color: var(--fp-text);
-    font: inherit;
-    font-size: 13px;
+  .fp-search > * {
+    width: 100% !important;
   }
   .fp-region-grid {
     display: grid;
@@ -158,28 +111,14 @@
     gap: 8px;
   }
   .fp-region {
+    min-width: 0;
+  }
+  .fp-region .btn-content {
     display: flex;
+    width: 100%;
     align-items: center;
     gap: 10px;
-    min-width: 0;
-    padding: 9px 12px;
-    border: 1px solid var(--fp-border);
-    border-radius: var(--fp-control-radius);
-    background: var(--fp-bg);
-    color: var(--fp-text);
-    font: inherit;
     text-align: left;
-    cursor: pointer;
-    transition:
-      border-color 140ms,
-      background-color 140ms;
-  }
-  .fp-region:hover {
-    background: var(--fp-sidebar);
-  }
-  .fp-region[aria-pressed="true"] {
-    border-color: var(--fp-border-strong);
-    background: var(--fp-subtle);
   }
   .fp-region-text {
     flex: 1;

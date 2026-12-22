@@ -5,7 +5,8 @@
  * 左侧筛选和选择足迹，右侧持续展示已选路线。旅程按访问时间排序；
  * 收藏选择手动顺序时，可在右侧拖拽或使用方向键调整。
  */
-import { computed, ref, watch } from "vue";
+import { VButton, VEmpty, VFilterDropdown, VPagination, VTag } from "@halo-dev/components";
+import { computed, nextTick, ref, watch } from "vue";
 import RiAddLine from "~icons/ri/add-line";
 import RiCloseLine from "~icons/ri/close-line";
 import RiDragMoveLine from "~icons/ri/drag-move-line";
@@ -34,10 +35,16 @@ const emit = defineEmits<{
   "update:modelValue": [value: string[]];
 }>();
 
+const MEMBER_PAGE_SIZE = 10;
+
 const query = ref("");
 const filterType = ref("");
 const filterYear = ref("");
 const activePane = ref<"browse" | "selected">("browse");
+const browsePage = ref(1);
+const selectedPage = ref(1);
+const browseResultList = ref<HTMLElement>();
+const selectedMemberList = ref<HTMLElement>();
 const limitMessage = ref("");
 const draggedName = ref("");
 const dragOverName = ref("");
@@ -81,25 +88,53 @@ const years = computed(() =>
     ),
   ].sort((a, b) => b.localeCompare(a)),
 );
+const typeFilterOptions = computed(() =>
+  (props.footprintTypes || []).map((type) => ({
+    label: type.label,
+    value: type.value,
+  })),
+);
+const yearFilterOptions = computed(() =>
+  years.value.map((year) => ({
+    label: year,
+    value: year,
+  })),
+);
 
 const searchResults = computed(() => {
   const keyword = query.value.trim().toLowerCase();
-  return sortFootprintsByVisitTime(props.footprints)
-    .filter((footprint) => {
-      if (filterType.value && footprint.spec.footprintType !== filterType.value) return false;
-      if (filterYear.value && visitTimeOf(footprint).slice(0, 4) !== filterYear.value) return false;
-      if (!keyword) return true;
-      return [
-        footprint.spec.name,
-        footprint.spec.city,
-        footprint.spec.province,
-        footprint.spec.address,
-      ]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(keyword));
-    })
-    .slice(0, 120);
+  // 候选项方便优先选择最近足迹；已选路线仍由 sortFootprintsForGroup 按时间正序排列。
+  const latestFirst = sortFootprintsByVisitTime(props.footprints).reverse();
+  return latestFirst.filter((footprint) => {
+    if (filterType.value && footprint.spec.footprintType !== filterType.value) return false;
+    if (filterYear.value && visitTimeOf(footprint).slice(0, 4) !== filterYear.value) return false;
+    if (!keyword) return true;
+    return [
+      footprint.spec.name,
+      footprint.spec.city,
+      footprint.spec.province,
+      footprint.spec.address,
+    ]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(keyword));
+  });
 });
+
+const browsePageCount = computed(() =>
+  Math.max(1, Math.ceil(searchResults.value.length / MEMBER_PAGE_SIZE)),
+);
+const pagedSearchResults = computed(() => {
+  const start = (browsePage.value - 1) * MEMBER_PAGE_SIZE;
+  return searchResults.value.slice(start, start + MEMBER_PAGE_SIZE);
+});
+const selectedPageCount = computed(() =>
+  Math.max(1, Math.ceil(selectedMembers.value.length / MEMBER_PAGE_SIZE)),
+);
+const pagedSelectedMembers = computed(() => {
+  const start = (selectedPage.value - 1) * MEMBER_PAGE_SIZE;
+  return selectedMembers.value.slice(start, start + MEMBER_PAGE_SIZE);
+});
+const selectedPageOffset = computed(() => (selectedPage.value - 1) * MEMBER_PAGE_SIZE);
 
 watch(
   () => props.modelValue,
@@ -107,6 +142,23 @@ watch(
     limitMessage.value = "";
   },
 );
+watch([query, filterType, filterYear], () => {
+  browsePage.value = 1;
+});
+watch(browsePageCount, (count) => {
+  if (browsePage.value > count) browsePage.value = count;
+});
+watch(selectedPageCount, (count) => {
+  if (selectedPage.value > count) selectedPage.value = count;
+});
+watch(browsePage, async () => {
+  await nextTick();
+  browseResultList.value?.scrollTo({ top: 0 });
+});
+watch(selectedPage, async () => {
+  await nextTick();
+  selectedMemberList.value?.scrollTo({ top: 0 });
+});
 
 function isSelected(name: string) {
   return selectedNames.value.includes(name);
@@ -218,16 +270,28 @@ function clearSelection() {
 <template>
   <div class="fp-member-workbench" :data-pane="activePane">
     <div class="fp-member-mobile-tabs" role="group" aria-label="成员选择视图">
-      <button type="button" :aria-pressed="activePane === 'browse'" @click="activePane = 'browse'">
+      <VButton
+        block
+        size="sm"
+        shape="round"
+        :color="activePane === 'browse' ? 'primary' : 'neutral'"
+        :variant="activePane === 'browse' ? 'soft' : 'ghost'"
+        :aria-pressed="activePane === 'browse'"
+        @click="activePane = 'browse'"
+      >
         选择足迹
-      </button>
-      <button
-        type="button"
+      </VButton>
+      <VButton
+        block
+        size="sm"
+        shape="round"
+        :color="activePane === 'selected' ? 'primary' : 'neutral'"
+        :variant="activePane === 'selected' ? 'soft' : 'ghost'"
         :aria-pressed="activePane === 'selected'"
         @click="activePane = 'selected'"
       >
         {{ selectedLabel }} {{ selectedMembers.length }}
-      </button>
+      </VButton>
     </div>
     <span v-if="limitMessage" class="fp-group-limit fp-member-limit" role="status">
       {{ limitMessage }}
@@ -239,39 +303,46 @@ function clearSelection() {
           <h4>选择足迹</h4>
           <span>{{ searchResults.length }} 条可选</span>
         </div>
-        <button type="button" class="fp-button is-small" @click="addVisible">
-          <RiAddLine width="14" height="14" aria-hidden="true" />
+        <VButton size="sm" variant="outline" @click="addVisible">
+          <template #icon>
+            <RiAddLine />
+          </template>
           加入筛选结果
-        </button>
+        </VButton>
       </header>
 
       <div class="fp-member-browse-tools">
         <div class="fp-member-search">
-          <input
-            v-model="query"
-            type="search"
-            placeholder="搜索名称、城市、省份或地址"
-            aria-label="搜索足迹"
-          />
+          <SearchInput v-model="query" sync placeholder="搜索名称、城市、省份或地址" />
         </div>
 
         <div class="fp-member-filters">
-          <select v-model="filterType" aria-label="按足迹类型筛选">
-            <option value="">全部类型</option>
-            <option v-for="type in footprintTypes || []" :key="type.value" :value="type.value">
-              {{ type.label }}
-            </option>
-          </select>
-          <select v-model="filterYear" aria-label="按年份筛选">
-            <option value="">全部年份</option>
-            <option v-for="year in years" :key="year" :value="year">{{ year }}</option>
-          </select>
+          <VFilterDropdown
+            label="类型"
+            aria-label="按足迹类型筛选"
+            :model-value="filterType || undefined"
+            :options="typeFilterOptions"
+            show-clear-option
+            clear-label="全部类型"
+            variant="outline"
+            @update:model-value="filterType = String($event || '')"
+          />
+          <VFilterDropdown
+            label="年份"
+            aria-label="按年份筛选"
+            :model-value="filterYear || undefined"
+            :options="yearFilterOptions"
+            show-clear-option
+            clear-label="全部年份"
+            variant="outline"
+            @update:model-value="filterYear = String($event || '')"
+          />
         </div>
       </div>
 
-      <div class="fp-member-result-list" role="group" aria-label="可选足迹">
+      <div ref="browseResultList" class="fp-member-result-list" role="group" aria-label="可选足迹">
         <label
-          v-for="footprint in searchResults"
+          v-for="footprint in pagedSearchResults"
           :key="footprint.metadata.name"
           class="fp-member-result"
           :class="{ 'is-selected': isSelected(footprint.metadata.name) }"
@@ -293,9 +364,15 @@ function clearSelection() {
           <span class="fp-member-result-copy">
             <span class="fp-member-result-title">
               <strong>{{ footprint.spec.name }}</strong>
-              <span v-if="footprint.spec.footprintType" class="fp-tag">
+              <VTag
+                v-if="footprint.spec.footprintType"
+                class="fp-member-type-tag"
+                size="md"
+                color="neutral"
+                variant="outline"
+              >
                 {{ footprintTypeLabel(footprint.spec.footprintType) }}
-              </span>
+              </VTag>
             </span>
             <small>
               {{
@@ -308,7 +385,21 @@ function clearSelection() {
             </time>
           </span>
         </label>
-        <p v-if="!searchResults.length" class="fp-group-picker-empty">没有匹配的足迹</p>
+        <VEmpty
+          v-if="!searchResults.length"
+          title="没有匹配的足迹"
+          size="sm"
+          :show-image="false"
+        />
+      </div>
+      <div v-if="searchResults.length > MEMBER_PAGE_SIZE" class="fp-member-pagination">
+        <VPagination
+          v-model:page="browsePage"
+          :size="MEMBER_PAGE_SIZE"
+          :size-options="[MEMBER_PAGE_SIZE]"
+          :total="searchResults.length"
+          :show-total="false"
+        />
       </div>
     </section>
 
@@ -318,14 +409,14 @@ function clearSelection() {
           <h4>{{ selectedLabel }}</h4>
           <span>{{ selectedMembers.length }} 条</span>
         </div>
-        <button
+        <VButton
           v-if="selectedMembers.length"
-          type="button"
-          class="fp-button is-small"
+          size="sm"
+          variant="ghost"
           @click="clearSelection"
         >
           清空
-        </button>
+        </VButton>
       </header>
 
       <div v-if="selectedMembers.length" class="fp-member-route-summary">
@@ -344,9 +435,9 @@ function clearSelection() {
         </small>
       </div>
 
-      <ol v-if="selectedMembers.length" class="fp-member-selected-list">
+      <ol v-if="selectedMembers.length" ref="selectedMemberList" class="fp-member-selected-list">
         <li
-          v-for="(member, index) in selectedMembers"
+          v-for="(member, index) in pagedSelectedMembers"
           :key="member.metadata.name"
           :class="{
             'is-dragging': draggedName === member.metadata.name,
@@ -356,20 +447,26 @@ function clearSelection() {
           @dragover="dragOverSelected($event, member)"
           @drop="dropSelected($event, member)"
         >
-          <button
+          <VButton
             v-if="orderMode === 'manual'"
-            type="button"
-            class="fp-member-drag-handle"
+            class="fp-drag-trigger"
+            variant="ghost"
+            size="sm"
+            shape="circle"
             draggable="true"
-            :aria-label="`拖动调整 ${member.spec.name} 的顺序`"
+            :label="`拖动调整 ${member.spec.name} 的顺序`"
             @dragstart="startSelectedDrag($event, member)"
             @dragend="endSelectedDrag"
             @keydown.up.prevent="move(member.metadata.name, -1)"
             @keydown.down.prevent="move(member.metadata.name, 1)"
           >
-            <RiDragMoveLine width="15" height="15" aria-hidden="true" />
-          </button>
-          <span class="fp-group-member-index" aria-hidden="true">{{ index + 1 }}</span>
+            <template #icon>
+              <RiDragMoveLine />
+            </template>
+          </VButton>
+          <span class="fp-group-member-index" aria-hidden="true">
+            {{ selectedPageOffset + index + 1 }}
+          </span>
           <span class="fp-member-thumb">
             <img
               v-if="footprintImage(member)"
@@ -388,19 +485,35 @@ function clearSelection() {
               {{ formatDatetime(visitTimeOf(member)) }}
             </time>
           </span>
-          <button
-            type="button"
-            class="fp-icon-button"
-            :aria-label="`移除 ${member.spec.name}`"
+          <VButton
+            color="danger"
+            variant="ghost"
+            size="sm"
+            shape="circle"
+            :label="`移除 ${member.spec.name}`"
             @click="remove(member.metadata.name)"
           >
-            <RiCloseLine width="15" height="15" />
-          </button>
+            <template #icon>
+              <RiCloseLine />
+            </template>
+          </VButton>
         </li>
       </ol>
-      <p v-else class="fp-group-selected-empty">
-        {{ footprints.length ? "还没有选择成员" : "还没有可选择的足迹" }}
-      </p>
+      <div v-if="selectedMembers.length > MEMBER_PAGE_SIZE" class="fp-member-pagination">
+        <VPagination
+          v-model:page="selectedPage"
+          :size="MEMBER_PAGE_SIZE"
+          :size-options="[MEMBER_PAGE_SIZE]"
+          :total="selectedMembers.length"
+          :show-total="false"
+        />
+      </div>
+      <VEmpty
+        v-if="!selectedMembers.length"
+        :title="footprints.length ? '还没有选择成员' : '还没有可选择的足迹'"
+        size="sm"
+        :show-image="false"
+      />
     </section>
   </div>
 </template>

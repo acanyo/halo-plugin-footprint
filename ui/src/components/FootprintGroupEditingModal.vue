@@ -5,9 +5,10 @@
  * 只保存用户可编辑的组合字段；日期范围、天数、排序和封面兜底都在展示层派生。
  */
 import { computed, nextTick, ref, watch } from "vue";
-import { Dialog, Toast, VButton, VModal, VSpace } from "@halo-dev/components";
+import { Dialog, Toast, VButton, VModal, VSpace, VTag } from "@halo-dev/components";
 import type { Footprint, FootprintGroup, Option } from "@/api/models";
 import { footprintApiClient } from "@/api";
+import { VISIBILITY_CHOICE_OPTIONS } from "@/utils/footprint-choices";
 import {
   COLLECTION_GROUP_MODE_OPTIONS,
   MAX_GROUP_MEMBERS,
@@ -24,6 +25,7 @@ import {
 } from "@/utils/footprint-groups";
 import { normalizeAttachmentImageUrl } from "@/utils/attachment";
 import { formatDatetime } from "@/utils/date";
+import FootprintChoiceCards from "./FootprintChoiceCards.vue";
 import FootprintGroupMemberPicker from "./FootprintGroupMemberPicker.vue";
 
 const UPDATED_AT_ANNOTATION = "footprint.lik.cc/updated-at";
@@ -394,16 +396,13 @@ async function save() {
                 :maxlength="100"
                 placeholder="例如：2026 国庆川西行、五岳"
               />
-              <FormKit
+              <FootprintChoiceCards
                 v-model="formState.spec.visibility"
-                type="select"
-                name="visibility"
+                :options="VISIBILITY_CHOICE_OPTIONS"
+                name="groupVisibility"
                 label="可见性"
-                :options="[
-                  { label: '公开', value: 'public' },
-                  { label: '私密', value: 'private' },
-                ]"
                 help="公开后才会出现在前台底部“旅途”入口中。"
+                variant="segmented"
               />
               <FormKit
                 v-model="formState.spec.description"
@@ -453,13 +452,15 @@ async function save() {
                   <h3>{{ formState.spec.title || "未命名" }}</h3>
                   <p v-if="formState.spec.description">{{ formState.spec.description }}</p>
                   <div class="fp-group-card-types">
-                    <span
+                    <VTag
                       v-for="type in formState.spec.footprintTypes || []"
                       :key="type"
-                      class="fp-tag"
+                      size="md"
+                      color="neutral"
+                      variant="outline"
                     >
                       {{ type }}
-                    </span>
+                    </VTag>
                   </div>
                   <dl>
                     <div>
@@ -562,7 +563,14 @@ async function save() {
               <ul v-if="missingMemberNames.length" class="fp-group-invalid-members">
                 <li v-for="name in missingMemberNames" :key="name">
                   <span>失效引用：{{ name }}</span>
-                  <button type="button" @click="removeMissingMember(name)">移除</button>
+                  <VButton
+                    size="xs"
+                    color="danger"
+                    variant="ghost"
+                    @click="removeMissingMember(name)"
+                  >
+                    移除
+                  </VButton>
                 </li>
               </ul>
               <div class="fp-group-range" role="status">

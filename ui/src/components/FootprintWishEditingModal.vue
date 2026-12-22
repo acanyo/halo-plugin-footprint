@@ -5,6 +5,8 @@ import RiMapPin2Line from "~icons/ri/map-pin-2-line";
 import type { Footprint, FootprintGroup, FootprintWish } from "@/api/models";
 import { footprintApiClient } from "@/api";
 import { addressFromCity } from "@/utils/address";
+import { VISIBILITY_CHOICE_OPTIONS, WISH_STATUS_CHOICE_OPTIONS } from "@/utils/footprint-choices";
+import FootprintChoiceCards from "./FootprintChoiceCards.vue";
 import MapPickerModal from "./MapPickerModal.vue";
 
 const props = defineProps<{
@@ -19,12 +21,6 @@ const emit = defineEmits<{
   saved: [wish: FootprintWish];
 }>();
 
-const STATUS_OPTIONS = [
-  { label: "心愿", value: "wish" },
-  { label: "计划中", value: "planning" },
-  { label: "已订票", value: "booked" },
-  { label: "已实现", value: "visited" },
-];
 const UPDATED_AT_ANNOTATION = "footprint.lik.cc/updated-at";
 
 function blankWish(): FootprintWish {
@@ -294,22 +290,18 @@ async function save() {
               :maxlength="100"
               placeholder="例如：冰岛、敦煌雅丹"
             />
-            <FormKit
+            <FootprintChoiceCards
               v-model="formState.spec.status"
-              type="select"
-              name="status"
+              :options="WISH_STATUS_CHOICE_OPTIONS"
+              name="wishStatus"
               label="状态"
-              :options="STATUS_OPTIONS"
             />
-            <FormKit
+            <FootprintChoiceCards
               v-model="formState.spec.visibility"
-              type="select"
-              name="visibility"
+              :options="VISIBILITY_CHOICE_OPTIONS"
+              name="wishVisibility"
               label="可见性"
-              :options="[
-                { label: '公开', value: 'public' },
-                { label: '私密', value: 'private' },
-              ]"
+              variant="segmented"
             />
             <FormKit
               v-model="formState.spec.description"

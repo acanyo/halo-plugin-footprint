@@ -384,7 +384,7 @@ function handleManualInput() {
     <template #footer>
       <VSpace class="fp-dialog">
         <VButton @click="onVisibleChange(false)">取消</VButton>
-        <VButton color="secondary" :loading="saving" :disabled="!isFormValid" @click="handleSubmit">
+        <VButton color="neutral" :loading="saving" :disabled="!isFormValid" @click="handleSubmit">
           {{ isUpdateMode ? "保存" : "创建" }}
         </VButton>
       </VSpace>
@@ -427,7 +427,7 @@ function handleManualInput() {
       <template #footer>
         <VSpace class="fp-dialog">
           <VButton @click="showManualInput = false">取消</VButton>
-          <VButton color="secondary" @click="handleManualInput">继续保存</VButton>
+          <VButton color="neutral" @click="handleManualInput">继续保存</VButton>
         </VSpace>
       </template>
     </VModal>

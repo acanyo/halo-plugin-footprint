@@ -255,7 +255,7 @@ watch(
       <VSpace class="fp-dialog">
         <VButton @click="onVisibleChange(false)">取消</VButton>
         <VButton
-          color="secondary"
+          color="neutral"
           :disabled="!picked || resolving"
           :loading="resolving"
           @click="handleConfirm"

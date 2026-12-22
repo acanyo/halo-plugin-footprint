@@ -762,20 +762,24 @@ watch(
         </div>
 
         <div class="fp-import-modes" role="tablist" aria-label="导入格式">
-          <button
+          <VButton
             v-for="item in importModes"
             :key="item.value"
-            type="button"
+            size="sm"
+            shape="round"
+            :color="mode === item.value ? 'primary' : 'neutral'"
+            :variant="mode === item.value ? 'soft' : 'ghost'"
             role="tab"
             :aria-selected="mode === item.value"
-            :class="{ 'is-active': mode === item.value }"
             :disabled="previewing || importing"
             @click="switchMode(item.value)"
           >
-            <RiFileTextLine v-if="item.value !== 'excel'" width="16" height="16" />
-            <RiFileExcel2Line v-else width="16" height="16" />
+            <template #icon>
+              <RiFileTextLine v-if="item.value !== 'excel'" />
+              <RiFileExcel2Line v-else />
+            </template>
             {{ item.label }}
-          </button>
+          </VButton>
         </div>
 
         <div v-if="mode !== 'json'" class="fp-import-upload">
@@ -799,7 +803,9 @@ watch(
           </label>
           <div class="fp-import-upload-help">
             <p>第一行为表头，文件不超过 10 MB，单次最多 {{ IMPORT_MAX_ROWS }} 条。</p>
-            <button type="button" @click="downloadTemplate">下载 CSV 模板</button>
+            <VButton size="sm" variant="ghost" @click="downloadTemplate">
+              下载 CSV 模板
+            </VButton>
           </div>
         </div>
 
@@ -1007,25 +1013,26 @@ watch(
                           ?.latitude
                       }}
                     </small>
-                    <button
+                    <VButton
                       v-if="shouldShowReparse(row)"
-                      type="button"
-                      class="fp-import-reparse"
+                      size="xs"
+                      variant="ghost"
                       @click="reparseRow(row)"
                     >
                       重新解析此行
-                    </button>
+                    </VButton>
                   </div>
                 </td>
                 <td>
-                  <button
-                    type="button"
-                    class="fp-import-remove"
+                  <VButton
+                    size="xs"
+                    color="danger"
+                    variant="ghost"
                     :disabled="previewing || importing"
                     @click="removeImportedRow(row.rowNumber)"
                   >
                     移除
-                  </button>
+                  </VButton>
                 </td>
               </tr>
             </tbody>
@@ -1053,7 +1060,7 @@ watch(
           </VButton>
           <VButton
             v-if="hasUnresolvedRows"
-            color="secondary"
+            color="neutral"
             :disabled="!canPreview"
             @click="previewAddresses"
           >
@@ -1061,14 +1068,14 @@ watch(
           </VButton>
           <VButton
             v-else-if="serverPreview?.dryRun"
-            color="secondary"
+            color="neutral"
             :loading="importing"
             :disabled="!canCommit"
             @click="commitImport"
           >
             确认导入 {{ serverPreview.ready }} 条
           </VButton>
-          <VButton v-else color="secondary" @click="close">完成</VButton>
+          <VButton v-else color="neutral" @click="close">完成</VButton>
         </template>
       </VSpace>
     </template>
@@ -1163,25 +1170,6 @@ watch(
     margin-top: 16px;
   }
 
-  .fp-import-modes button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 13px;
-    border: 1px solid transparent;
-    border-radius: var(--ui-radius-md);
-    color: var(--ui-color-foreground-muted);
-    background: var(--ui-color-surface-muted);
-    cursor: pointer;
-  }
-
-  .fp-import-modes button.is-active {
-    border-color: var(--ui-color-border-strong);
-    color: var(--ui-color-foreground);
-    background: var(--ui-color-surface-elevated);
-    box-shadow: var(--ui-shadow-xs);
-  }
-
   .fp-import-upload {
     margin-top: 14px;
   }
@@ -1220,21 +1208,6 @@ watch(
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-  }
-
-  .fp-import-upload-help button {
-    flex: 0 0 auto;
-    padding: 4px 0;
-    border: 0;
-    color: var(--ui-color-link);
-    background: none;
-    cursor: pointer;
-    font-size: 12px;
-  }
-
-  .fp-import-upload-help button:hover {
-    color: var(--ui-color-link-hover);
-    text-decoration: underline;
   }
 
   .fp-import-json {
@@ -1443,24 +1416,6 @@ watch(
     background: var(--ui-color-surface);
   }
 
-  .fp-import-remove {
-    padding: 0;
-    border: 0;
-    color: var(--ui-color-danger-strong);
-    background: none;
-    cursor: pointer;
-    font-size: 11px;
-  }
-
-  .fp-import-remove:hover {
-    text-decoration: underline;
-  }
-
-  .fp-import-remove:disabled {
-    opacity: var(--ui-opacity-disabled, 0.5);
-    cursor: not-allowed;
-  }
-
   .fp-import-row-state {
     display: flex;
     min-width: 0;
@@ -1474,21 +1429,6 @@ watch(
     color: var(--ui-color-foreground-muted);
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-  }
-
-  .fp-import-reparse {
-    width: fit-content;
-    padding: 0;
-    border: 0;
-    color: var(--ui-color-link);
-    background: none;
-    cursor: pointer;
-    font-size: 11px;
-  }
-
-  .fp-import-reparse:hover {
-    color: var(--ui-color-link-hover);
-    text-decoration: underline;
   }
 
   .fp-import-status {

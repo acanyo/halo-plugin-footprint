@@ -6,6 +6,7 @@
  * 「省 / 市分布」的展开由父级持有，这里只抛出切换事件。
  */
 import { computed } from "vue";
+import { VButton } from "@halo-dev/components";
 import RiMapPinLine from "~icons/ri/map-pin-line";
 import RiMap2Line from "~icons/ri/map-2-line";
 import RiBuilding2Line from "~icons/ri/building-2-line";
@@ -53,14 +54,14 @@ const categories = computed(() => provinceCategoryStats(props.stats.provinces));
           <dt>省份覆盖率</dt>
           <dd>{{ overallRate }}<small>%</small></dd>
         </dl>
-        <button
-          type="button"
-          class="fp-button is-small"
+        <VButton
+          size="sm"
+          variant="ghost"
           :aria-pressed="distributionOpen"
           @click="emit('toggle-distribution')"
         >
           {{ distributionOpen ? "收起分布" : "省 / 市分布" }}
-        </button>
+        </VButton>
       </div>
       <div
         class="fp-bar"

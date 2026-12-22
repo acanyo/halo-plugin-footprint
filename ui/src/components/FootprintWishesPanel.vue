@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { Dialog, IconRefreshLine, Toast, VButton, VLoading } from "@halo-dev/components";
+import {
+  Dialog,
+  IconRefreshLine,
+  Toast,
+  VButton,
+  VEmpty,
+  VListToolbar,
+  VSkeleton,
+  VTag,
+} from "@halo-dev/components";
 import RiArrowDownLine from "~icons/ri/arrow-down-line";
 import RiArrowUpLine from "~icons/ri/arrow-up-line";
 import RiDeleteBinLine from "~icons/ri/delete-bin-line";
 import RiDragMoveLine from "~icons/ri/drag-move-line";
 import RiExternalLinkLine from "~icons/ri/external-link-line";
-import RiMapPinLine from "~icons/ri/map-pin-line";
 import RiPencilLine from "~icons/ri/pencil-line";
 import type {
   Footprint,
@@ -24,6 +32,15 @@ const STATUS_LABELS: Record<FootprintWishStatus, string> = {
   planning: "计划中",
   booked: "已订票",
   visited: "已实现",
+};
+const STATUS_TAG_COLORS: Record<
+  FootprintWishStatus,
+  "neutral" | "info" | "primary" | "success"
+> = {
+  wish: "neutral",
+  planning: "info",
+  booked: "primary",
+  visited: "success",
 };
 const STATUS_PRIORITY: Record<FootprintWishStatus, number> = {
   booked: 0,
@@ -96,6 +113,15 @@ const counts = computed(() => ({
   booked: wishes.value.filter((wish) => wish.spec.status === "booked").length,
   visited: wishes.value.filter((wish) => wish.spec.status === "visited").length,
 }));
+const statusFilters = computed<Array<{ value: StatusFilter; label: string; count: number }>>(
+  () => [
+    { value: "all", label: "全部", count: counts.value.all },
+    { value: "wish", label: "心愿", count: counts.value.wish },
+    { value: "planning", label: "计划中", count: counts.value.planning },
+    { value: "booked", label: "已订票", count: counts.value.booked },
+    { value: "visited", label: "已实现", count: counts.value.visited },
+  ],
+);
 
 function planText(wish: FootprintWish) {
   const date = wish.spec.plannedYear
@@ -307,7 +333,7 @@ defineExpose({
 </script>
 
 <template>
-  <main class="fp-main fp-wishes-main" role="tabpanel" aria-labelledby="fp-tab-wishes">
+  <div class="fp-main fp-wishes-main">
     <section aria-labelledby="fp-wishes-title">
       <header class="fp-section-header">
         <div>
@@ -318,8 +344,14 @@ defineExpose({
           <p>记录尚未到访的地点、计划时间和实现状态。</p>
         </div>
         <div class="fp-section-actions">
-          <VButton :loading="refreshing" @click="load(true)">
-            <template #icon><IconRefreshLine width="15" height="15" /></template>
+          <VButton :aria-busy="refreshing" @click="load(true)">
+            <template #icon>
+              <IconRefreshLine
+                width="15"
+                height="15"
+                :class="{ 'animate-spin': refreshing }"
+              />
+            </template>
             刷新
           </VButton>
         </div>
@@ -327,51 +359,74 @@ defineExpose({
 
       <div class="fp-panel">
         <div class="fp-toolbar">
-          <div class="fp-groups-filters" role="group" aria-label="未来足迹状态筛选">
-            <button
-              v-for="item in [
-                ['all', '全部', counts.all],
-                ['wish', '心愿', counts.wish],
-                ['planning', '计划中', counts.planning],
-                ['booked', '已订票', counts.booked],
-                ['visited', '已实现', counts.visited],
-              ]"
-              :key="item[0]"
-              type="button"
-              class="fp-button is-small"
-              :aria-pressed="statusFilter === item[0]"
-              @click="statusFilter = item[0] as StatusFilter"
-            >
-              {{ item[1] }} <span class="fp-filter-count">{{ item[2] }}</span>
-            </button>
-          </div>
-          <label class="fp-groups-search">
-            <span class="sr-only">搜索未来足迹</span>
-            <input v-model="query" type="search" placeholder="搜索地点、地区或标签" />
-          </label>
+          <VListToolbar
+            class="fp-list-toolbar is-filters-first"
+            :refreshable="false"
+            filter-label="未来足迹状态筛选"
+            @clear-filters="statusFilter = 'all'"
+          >
+            <template #search>
+              <div class="fp-groups-search">
+                <SearchInput v-model="query" sync placeholder="搜索地点、地区或标签" />
+              </div>
+            </template>
+            <template #filters>
+              <div class="fp-groups-filters" role="group" aria-label="未来足迹状态筛选">
+                <VButton
+                  v-for="item in statusFilters"
+                  :key="item.value"
+                  size="sm"
+                  shape="round"
+                  :color="statusFilter === item.value ? 'primary' : 'neutral'"
+                  :variant="statusFilter === item.value ? 'soft' : 'ghost'"
+                  :aria-pressed="statusFilter === item.value"
+                  @click="statusFilter = item.value"
+                >
+                  {{ item.label }} <span class="fp-filter-count">{{ item.count }}</span>
+                </VButton>
+              </div>
+            </template>
+          </VListToolbar>
         </div>
 
-        <VLoading v-if="loading" />
-        <div v-else-if="errorMessage" class="fp-state" role="alert">
-          <RiMapPinLine width="28" height="28" aria-hidden="true" />
-          <h3>暂时无法读取</h3>
-          <p>{{ errorMessage }}</p>
-          <VButton @click="load()">重新加载</VButton>
+        <div
+          v-if="loading"
+          class="fp-wish-skeleton-grid"
+          role="status"
+          aria-label="正在加载未来足迹"
+        >
+          <div v-for="row in 6" :key="row" class="fp-wish-skeleton-card">
+            <VSkeleton width="32%" height="20" shape="rect" animation="shimmer" />
+            <VSkeleton width="68%" height="18" shape="text" animation="shimmer" />
+            <VSkeleton width="46%" height="12" shape="text" animation="shimmer" />
+            <VSkeleton width="94%" height="12" shape="text" animation="shimmer" />
+            <VSkeleton width="78%" height="12" shape="text" animation="shimmer" />
+          </div>
         </div>
-        <div v-else-if="!filteredWishes.length" class="fp-state" role="status">
-          <RiMapPinLine width="28" height="28" aria-hidden="true" />
-          <h3>{{ wishes.length ? "没有符合筛选条件的未来足迹" : "还没有未来足迹" }}</h3>
-          <p>
-            {{
-              wishes.length
-                ? "调整状态或搜索条件后再试。"
-                : "记录第一个尚未到访的地点，并通过地图选择位置。"
-            }}
-          </p>
-          <VButton v-if="!wishes.length" color="primary" @click="openCreate">
-            新建未来足迹
-          </VButton>
-        </div>
+        <VEmpty
+          v-else-if="errorMessage"
+          title="暂时无法读取"
+          :message="errorMessage"
+          :show-image="false"
+          role="alert"
+        >
+          <template #actions>
+            <VButton @click="load()">重新加载</VButton>
+          </template>
+        </VEmpty>
+        <VEmpty
+          v-else-if="!filteredWishes.length"
+          :title="wishes.length ? '没有符合筛选条件的未来足迹' : '还没有未来足迹'"
+          :message="
+            wishes.length
+              ? '调整状态或搜索条件后再试。'
+              : '记录第一个尚未到访的地点，并通过地图选择位置。'
+          "
+        >
+          <template v-if="!wishes.length" #actions>
+            <VButton color="primary" @click="openCreate">新建未来足迹</VButton>
+          </template>
+        </VEmpty>
 
         <div v-else class="fp-wish-grid">
           <article
@@ -389,92 +444,133 @@ defineExpose({
           >
             <header class="fp-wish-card-head">
               <div>
-                <span class="fp-wish-status" :data-status="wish.spec.status">
+                <VTag
+                  size="md"
+                  :color="STATUS_TAG_COLORS[wish.spec.status]"
+                  variant="soft"
+                >
                   {{ STATUS_LABELS[wish.spec.status] }}
-                </span>
-                <span v-if="wish.spec.pinned" class="fp-tag">置顶</span>
-                <span v-if="wish.spec.visibility === 'private'" class="fp-tag is-private">
+                </VTag>
+                <VTag v-if="wish.spec.pinned" size="md" color="primary" variant="soft">
+                  置顶
+                </VTag>
+                <VTag
+                  v-if="wish.spec.visibility === 'private'"
+                  size="md"
+                  color="warning"
+                  variant="outline"
+                >
                   私密
-                </span>
+                </VTag>
               </div>
               <div class="fp-wish-order-actions">
-                <button
-                  type="button"
-                  class="fp-icon-button fp-wish-drag-handle"
+                <VButton
+                  class="fp-drag-trigger"
+                  variant="ghost"
+                  size="sm"
+                  shape="circle"
                   draggable="true"
-                  title="拖动排序，聚焦后可用上下方向键"
-                  :aria-label="`拖动排序 ${wish.spec.title}`"
+                  :label="`拖动排序 ${wish.spec.title}`"
                   :disabled="reordering"
                   @dragstart="startWishDrag($event, wish)"
                   @dragend="endWishDrag"
                   @keydown.up.prevent.stop="moveWish(wish, -1)"
                   @keydown.down.prevent.stop="moveWish(wish, 1)"
                 >
-                  <RiDragMoveLine width="15" height="15" />
-                </button>
-                <button
-                  type="button"
-                  class="fp-icon-button"
-                  title="上移"
-                  aria-label="上移"
+                  <template #icon>
+                    <RiDragMoveLine />
+                  </template>
+                </VButton>
+                <VButton
+                  variant="ghost"
+                  size="sm"
+                  shape="circle"
+                  label="上移"
                   :disabled="reordering"
                   @click="moveWish(wish, -1)"
                 >
-                  <RiArrowUpLine width="15" height="15" />
-                </button>
-                <button
-                  type="button"
-                  class="fp-icon-button"
-                  title="下移"
-                  aria-label="下移"
+                  <template #icon>
+                    <RiArrowUpLine />
+                  </template>
+                </VButton>
+                <VButton
+                  variant="ghost"
+                  size="sm"
+                  shape="circle"
+                  label="下移"
                   :disabled="reordering"
                   @click="moveWish(wish, 1)"
                 >
-                  <RiArrowDownLine width="15" height="15" />
-                </button>
+                  <template #icon>
+                    <RiArrowDownLine />
+                  </template>
+                </VButton>
               </div>
             </header>
             <h3>{{ wish.spec.title }}</h3>
             <p class="fp-wish-region">{{ regionText(wish) }}</p>
-            <p v-if="wish.spec.description" class="fp-wish-description">
-              {{ wish.spec.description }}
-            </p>
-            <div class="fp-group-card-types">
-              <span v-for="tag in wish.spec.tags || []" :key="tag" class="fp-tag">
-                {{ tag }}
-              </span>
-            </div>
-            <div class="fp-wish-meta">
-              <span>{{ planText(wish) }}</span>
-              <span v-if="wish.spec.status === 'visited'">
-                {{ wish.spec.realizedFootprintName || wish.spec.realizedGroupName
-                  ? "已关联实现记录"
-                  : "等待关联足迹" }}
-              </span>
+            <div class="fp-wish-card-detail">
+              <p v-if="wish.spec.description" class="fp-wish-description">
+                {{ wish.spec.description }}
+              </p>
+              <div v-if="wish.spec.tags?.length" class="fp-group-card-types">
+                <VTag
+                  v-for="tag in wish.spec.tags"
+                  :key="tag"
+                  size="md"
+                  color="neutral"
+                  variant="outline"
+                >
+                  {{ tag }}
+                </VTag>
+              </div>
+              <div class="fp-wish-meta">
+                <span>{{ planText(wish) }}</span>
+                <span v-if="wish.spec.status === 'visited'">
+                  {{ wish.spec.realizedFootprintName || wish.spec.realizedGroupName
+                    ? "已关联实现记录"
+                    : "等待关联足迹" }}
+                </span>
+              </div>
             </div>
             <footer class="fp-wish-card-actions">
-              <button type="button" class="fp-button is-small" @click="togglePinned(wish)">
+              <VButton
+                size="sm"
+                variant="ghost"
+                :aria-pressed="!!wish.spec.pinned"
+                @click="togglePinned(wish)"
+              >
                 {{ wish.spec.pinned ? "取消置顶" : "置顶" }}
-              </button>
+              </VButton>
               <div>
-                <button type="button" class="fp-button is-small" @click="openEdit(wish)">
-                  <RiPencilLine width="14" height="14" />编辑
-                </button>
-                <button
+                <VButton size="sm" variant="ghost" @click="openEdit(wish)">
+                  <template #icon>
+                    <RiPencilLine />
+                  </template>
+                  编辑
+                </VButton>
+                <VButton
                   v-if="wish.spec.visibility !== 'private'"
-                  type="button"
-                  class="fp-button is-small"
+                  size="sm"
+                  variant="ghost"
                   @click="openFrontend(wish)"
                 >
-                  <RiExternalLinkLine width="14" height="14" />前台
-                </button>
-                <button
-                  type="button"
-                  class="fp-button is-small is-danger"
+                  <template #icon>
+                    <RiExternalLinkLine />
+                  </template>
+                  前台
+                </VButton>
+                <VButton
+                  size="sm"
+                  color="danger"
+                  variant="ghost"
                   @click="confirmDelete(wish)"
                 >
-                  <RiDeleteBinLine width="14" height="14" />删除
-                </button>
+                  <template #icon>
+                    <RiDeleteBinLine />
+                  </template>
+                  删除
+                </VButton>
               </div>
             </footer>
           </article>
@@ -489,5 +585,5 @@ defineExpose({
       :groups="groups"
       @saved="handleSaved"
     />
-  </main>
+  </div>
 </template>

@@ -1,11 +1,20 @@
 <script setup lang="ts">
 /** 足迹管理页的“我的旅途集”面板。 */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { Dialog, IconRefreshLine, Toast, VButton, VLoading } from "@halo-dev/components";
+import {
+  Dialog,
+  IconRefreshLine,
+  Toast,
+  VActionBar,
+  VButton,
+  VEmpty,
+  VListToolbar,
+  VSkeleton,
+  VTag,
+} from "@halo-dev/components";
 import RiDeleteBinLine from "~icons/ri/delete-bin-line";
 import RiDragMoveLine from "~icons/ri/drag-move-line";
 import RiExternalLinkLine from "~icons/ri/external-link-line";
-import RiMapPinLine from "~icons/ri/map-pin-line";
 import RiPencilLine from "~icons/ri/pencil-line";
 import type { Footprint, FootprintGroup, Option } from "@/api/models";
 import { footprintApiClient } from "@/api";
@@ -21,6 +30,8 @@ import {
 } from "@/utils/footprint-groups";
 import FootprintGroupEditingModal from "./FootprintGroupEditingModal.vue";
 
+type GroupTypeFilter = "all" | "trip" | "collection";
+
 const groups = ref<FootprintGroup[]>([]);
 const footprints = ref<Footprint[]>([]);
 const footprintTypes = ref<Option[]>([]);
@@ -28,7 +39,7 @@ const loading = ref(false);
 const refreshing = ref(false);
 const errorMessage = ref("");
 const query = ref("");
-const filterType = ref<"all" | "trip" | "collection">("all");
+const filterType = ref<GroupTypeFilter>("all");
 
 const editorVisible = ref(false);
 const editingGroup = ref<FootprintGroup>();
@@ -71,6 +82,13 @@ const groupCounts = computed(() => ({
   collection: summaries.value.filter((summary) => summary.group.spec.groupType === "collection")
     .length,
 }));
+const typeFilters = computed<Array<{ value: GroupTypeFilter; label: string; count: number }>>(
+  () => [
+    { value: "all", label: "全部", count: groupCounts.value.all },
+    { value: "trip", label: "旅程", count: groupCounts.value.trip },
+    { value: "collection", label: "收藏", count: groupCounts.value.collection },
+  ],
+);
 const selectedSummaries = computed(() =>
   summaries.value.filter((summary) => selectedNames.value.includes(summary.group.metadata.name)),
 );
@@ -405,7 +423,7 @@ defineExpose({
 </script>
 
 <template>
-  <main class="fp-main fp-groups-main" role="tabpanel" aria-labelledby="fp-tab-groups">
+  <div class="fp-main fp-groups-main">
     <section aria-labelledby="fp-groups-title">
       <header class="fp-section-header">
         <div>
@@ -416,9 +434,13 @@ defineExpose({
           <p>把已有足迹组合成一段有日期的旅程，或者一组长期收藏。</p>
         </div>
         <div class="fp-section-actions">
-          <VButton :loading="refreshing" @click="load(true)">
+          <VButton :aria-busy="refreshing" @click="load(true)">
             <template #icon>
-              <IconRefreshLine width="15" height="15" />
+              <IconRefreshLine
+                width="15"
+                height="15"
+                :class="{ 'animate-spin': refreshing }"
+              />
             </template>
             刷新
           </VButton>
@@ -427,72 +449,91 @@ defineExpose({
 
       <div class="fp-panel">
         <div class="fp-toolbar">
-          <div class="fp-groups-filters" role="group" aria-label="旅途集筛选">
-            <button
-              type="button"
-              class="fp-button is-small"
-              :aria-pressed="filterType === 'all'"
-              @click="filterType = 'all'"
-            >
-              全部 <span class="fp-filter-count">{{ groupCounts.all }}</span>
-            </button>
-            <button
-              type="button"
-              class="fp-button is-small"
-              :aria-pressed="filterType === 'trip'"
-              @click="filterType = 'trip'"
-            >
-              旅程 <span class="fp-filter-count">{{ groupCounts.trip }}</span>
-            </button>
-            <button
-              type="button"
-              class="fp-button is-small"
-              :aria-pressed="filterType === 'collection'"
-              @click="filterType = 'collection'"
-            >
-              收藏 <span class="fp-filter-count">{{ groupCounts.collection }}</span>
-            </button>
-          </div>
-          <label class="fp-groups-search">
-            <span class="sr-only">搜索旅途集</span>
-            <input v-model="query" type="search" placeholder="搜索标题、成员、地点或类型" />
-          </label>
+          <VListToolbar
+            class="fp-list-toolbar is-filters-first"
+            :refreshable="false"
+            filter-label="旅途集筛选"
+            @clear-filters="filterType = 'all'"
+          >
+            <template #search>
+              <div class="fp-groups-search">
+                <SearchInput v-model="query" sync placeholder="搜索标题、成员、地点或类型" />
+              </div>
+            </template>
+            <template #filters>
+              <div class="fp-groups-filters" role="group" aria-label="旅途集筛选">
+                <VButton
+                  v-for="item in typeFilters"
+                  :key="item.value"
+                  size="sm"
+                  shape="round"
+                  :color="filterType === item.value ? 'primary' : 'neutral'"
+                  :variant="filterType === item.value ? 'soft' : 'ghost'"
+                  :aria-pressed="filterType === item.value"
+                  @click="filterType = item.value"
+                >
+                  {{ item.label }} <span class="fp-filter-count">{{ item.count }}</span>
+                </VButton>
+              </div>
+            </template>
+          </VListToolbar>
         </div>
-        <div v-if="selectedSummaries.length" class="fp-group-batch-bar" role="region" aria-label="批量操作">
-          <span>已选 {{ selectedSummaries.length }} 项</span>
-          <button type="button" class="fp-button is-small" @click="batchSetVisibility('public')">
+        <VActionBar
+          :open="selectedSummaries.length > 0"
+          :count="selectedSummaries.length"
+          aria-label="旅途集批量操作"
+          @close="clearSelection"
+        >
+          <VButton variant="soft" @click="batchSetVisibility('public')">
             公开
-          </button>
-          <button type="button" class="fp-button is-small" @click="batchSetVisibility('private')">
-            转私密
-          </button>
-          <button type="button" class="fp-button is-small is-danger" @click="batchDelete">
-            删除
-          </button>
-          <button type="button" class="fp-button is-small" @click="clearSelection">取消</button>
-        </div>
-
-        <VLoading v-if="loading" />
-        <div v-else-if="errorMessage" class="fp-state" role="alert">
-          <RiMapPinLine width="28" height="28" aria-hidden="true" />
-          <h3>暂时无法读取</h3>
-          <p>{{ errorMessage }}</p>
-          <VButton @click="load()">重新加载</VButton>
-        </div>
-        <div v-else-if="!filteredSummaries.length" class="fp-state" role="status">
-          <RiMapPinLine width="28" height="28" aria-hidden="true" />
-          <h3>{{ groups.length ? "没有符合筛选条件的记录" : "还没有旅程或收藏" }}</h3>
-          <p>
-            {{
-              groups.length
-                ? "调整类型或搜索条件后再试。"
-                : "从已有足迹中选出几个地点，创建第一段旅程或主题收藏。"
-            }}
-          </p>
-          <VButton v-if="!groups.length" color="primary" @click="openCreate()">
-            新建旅程或收藏
           </VButton>
+          <VButton variant="soft" @click="batchSetVisibility('private')">
+            转私密
+          </VButton>
+          <VButton color="danger" variant="soft" @click="batchDelete">
+            删除
+          </VButton>
+        </VActionBar>
+
+        <div
+          v-if="loading"
+          class="fp-card-skeleton-grid"
+          role="status"
+          aria-label="正在加载旅途集"
+        >
+          <div v-for="row in 6" :key="row" class="fp-card-skeleton">
+            <VSkeleton width="116" height="116" shape="rect" animation="shimmer" />
+            <div class="fp-card-skeleton-copy">
+              <VSkeleton width="72%" height="16" shape="text" animation="shimmer" />
+              <VSkeleton width="94%" height="12" shape="text" animation="shimmer" />
+              <VSkeleton width="58%" height="12" shape="text" animation="shimmer" />
+            </div>
+          </div>
         </div>
+        <VEmpty
+          v-else-if="errorMessage"
+          title="暂时无法读取"
+          :message="errorMessage"
+          :show-image="false"
+          role="alert"
+        >
+          <template #actions>
+            <VButton @click="load()">重新加载</VButton>
+          </template>
+        </VEmpty>
+        <VEmpty
+          v-else-if="!filteredSummaries.length"
+          :title="groups.length ? '没有符合筛选条件的记录' : '还没有旅程或收藏'"
+          :message="
+            groups.length
+              ? '调整类型或搜索条件后再试。'
+              : '从已有足迹中选出几个地点，创建第一段旅程或主题收藏。'
+          "
+        >
+          <template v-if="!groups.length" #actions>
+            <VButton color="primary" @click="openCreate()">新建旅程或收藏</VButton>
+          </template>
+        </VEmpty>
 
         <div v-else class="fp-group-grid">
           <article
@@ -532,42 +573,55 @@ defineExpose({
                     )
                   "
                 />
-                <button
-                  type="button"
-                  class="fp-group-drag-handle"
+                <VButton
+                  class="fp-drag-trigger"
+                  variant="ghost"
+                  size="sm"
+                  shape="circle"
                   draggable="true"
-                  title="拖动排序，聚焦后可用上下方向键"
-                  :aria-label="`拖动排序 ${summary.group.spec.title}`"
+                  :label="`拖动排序 ${summary.group.spec.title}`"
                   :disabled="reordering"
                   @dragstart="startGroupDrag($event, summary)"
                   @dragend="endGroupDrag"
                   @keydown.up.prevent.stop="moveGroup(summary, -1)"
                   @keydown.down.prevent.stop="moveGroup(summary, 1)"
                 >
-                  <RiDragMoveLine width="16" height="16" aria-hidden="true" />
-                </button>
+                  <template #icon>
+                    <RiDragMoveLine />
+                  </template>
+                </VButton>
                 <h3>{{ summary.group.spec.title }}</h3>
                 <div class="fp-group-card-status">
-                  <span v-if="isGroupPinned(summary.group)" class="fp-tag">置顶</span>
-                  <span
-                    class="fp-tag"
-                    :class="{ 'is-private': summary.group.spec.visibility === 'private' }"
+                  <VTag
+                    v-if="isGroupPinned(summary.group)"
+                    size="md"
+                    color="primary"
+                    variant="soft"
+                  >
+                    置顶
+                  </VTag>
+                  <VTag
+                    size="md"
+                    :color="summary.group.spec.visibility === 'private' ? 'warning' : 'success'"
+                    variant="outline"
                   >
                     {{ summary.group.spec.visibility === "private" ? "私密" : "公开" }}
-                  </span>
+                  </VTag>
                 </div>
               </div>
               <p v-if="summary.group.spec.description" class="fp-group-card-desc">
                 {{ summary.group.spec.description }}
               </p>
               <div class="fp-group-card-types">
-                <span
+                <VTag
                   v-for="type in summary.group.spec.footprintTypes || []"
                   :key="type"
-                  class="fp-tag"
+                  size="md"
+                  color="neutral"
+                  variant="outline"
                 >
                   {{ type }}
-                </span>
+                </VTag>
               </div>
               <div class="fp-group-card-meta">
                 <span>{{ formatRange(summary) }}</span>
@@ -589,36 +643,44 @@ defineExpose({
             </div>
             <footer class="fp-group-card-actions">
               <div class="fp-group-card-order-actions">
-                <button
-                  type="button"
-                  class="fp-button is-small"
+                <VButton
+                  size="sm"
+                  variant="ghost"
+                  :aria-pressed="isGroupPinned(summary.group)"
                   @click="togglePinned(summary)"
                 >
                   {{ isGroupPinned(summary.group) ? "取消置顶" : "置顶" }}
-                </button>
+                </VButton>
               </div>
               <div class="fp-group-card-record-actions">
-                <button type="button" class="fp-button is-small" @click="openEdit(summary)">
-                  <RiPencilLine width="14" height="14" aria-hidden="true" />
+                <VButton size="sm" variant="ghost" @click="openEdit(summary)">
+                  <template #icon>
+                    <RiPencilLine />
+                  </template>
                   编辑
-                </button>
-                <button
+                </VButton>
+                <VButton
                   v-if="summary.group.spec.visibility !== 'private'"
-                  type="button"
-                  class="fp-button is-small"
+                  size="sm"
+                  variant="ghost"
                   @click="openFrontend(summary)"
                 >
-                  <RiExternalLinkLine width="14" height="14" aria-hidden="true" />
+                  <template #icon>
+                    <RiExternalLinkLine />
+                  </template>
                   前台
-                </button>
-                <button
-                  type="button"
-                  class="fp-button is-small is-danger"
+                </VButton>
+                <VButton
+                  size="sm"
+                  color="danger"
+                  variant="ghost"
                   @click="confirmDelete(summary)"
                 >
-                  <RiDeleteBinLine width="14" height="14" aria-hidden="true" />
+                  <template #icon>
+                    <RiDeleteBinLine />
+                  </template>
                   删除
-                </button>
+                </VButton>
               </div>
             </footer>
           </article>
@@ -634,5 +696,5 @@ defineExpose({
       :initial-member-names="draftMemberNames"
       @saved="handleSaved"
     />
-  </main>
+  </div>
 </template>

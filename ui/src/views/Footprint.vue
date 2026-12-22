@@ -18,8 +18,15 @@ import {
   IconRefreshLine,
   Toast,
   VButton,
-  VLoading,
+  VEmpty,
+  VEntityContainer,
+  VListToolbar,
+  VPageHeader,
+  VPageShell,
   VPagination,
+  VSkeleton,
+  VTabItem,
+  VTabs,
 } from "@halo-dev/components";
 import RiAddLine from "~icons/ri/add-line";
 import RiExternalLinkLine from "~icons/ri/external-link-line";
@@ -52,6 +59,13 @@ const initialTabParam = new URLSearchParams(window.location.search).get("tab");
 const initialTab: ManagementTab =
   initialTabParam === "groups" || initialTabParam === "wishes" ? initialTabParam : "footprints";
 const activeTab = ref<ManagementTab>(initialTab);
+const activeSubtitle = computed(() =>
+  activeTab.value === "footprints"
+    ? "去过的地方 · 照片 · 票根"
+    : activeTab.value === "groups"
+      ? "把足迹组合成旅程与收藏"
+      : "记录尚未到访的未来足迹与计划",
+);
 const groupsPanel = ref<InstanceType<typeof FootprintGroupsPanel>>();
 const wishesPanel = ref<InstanceType<typeof FootprintWishesPanel>>();
 
@@ -60,12 +74,19 @@ watch(activeTab, (tab) => {
   if (tab === "footprints") url.searchParams.delete("tab");
   else url.searchParams.set("tab", tab);
   history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  if (tab !== "footprints") clearSelection();
   if (tab === "groups") {
     nextTick(() => groupsPanel.value?.refresh());
   } else if (tab === "wishes") {
     nextTick(() => wishesPanel.value?.refresh());
   }
 });
+
+function handleTabUpdate(value: string | number) {
+  if (value === "footprints" || value === "groups" || value === "wishes") {
+    activeTab.value = value;
+  }
+}
 
 const {
   page,
@@ -127,22 +148,6 @@ async function handleCreateGroup(memberNames: string[] = []) {
   groupsPanel.value?.openCreate(memberNames);
 }
 
-function handleTabKeydown(event: KeyboardEvent) {
-  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-  const tabs = Array.from(
-    (event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLElement>(
-      '[role="tab"]',
-    ) || [],
-  );
-  const current = tabs.indexOf(event.currentTarget as HTMLElement);
-  if (current < 0) return;
-  event.preventDefault();
-  const offset = event.key === "ArrowRight" ? 1 : -1;
-  const next = tabs[(current + offset + tabs.length) % tabs.length];
-  next.focus();
-  next.click();
-}
-
 async function onEditingModalClose() {
   selectedFootprint.value = undefined;
   await refreshAll();
@@ -150,11 +155,8 @@ async function onEditingModalClose() {
 
 // 批量选择与删除
 const selectedFootprints = ref<string[]>([]);
-const checkedAll = ref(false);
 
-function handleCheckAllChange(e: Event) {
-  const { checked } = e.target as HTMLInputElement;
-  checkedAll.value = checked;
+function handleSelectAllChange(checked: boolean) {
   selectedFootprints.value = checked
     ? footprints.value?.map((footprint) => footprint.metadata.name) || []
     : [];
@@ -162,7 +164,6 @@ function handleCheckAllChange(e: Event) {
 
 function clearSelection() {
   selectedFootprints.value = [];
-  checkedAll.value = false;
 }
 
 function setSelected(name: string, selected: boolean) {
@@ -170,7 +171,6 @@ function setSelected(name: string, selected: boolean) {
   if (selected) next.add(name);
   else next.delete(name);
   selectedFootprints.value = [...next];
-  checkedAll.value = footprints.value?.every((f) => next.has(f.metadata.name)) ?? false;
 }
 
 async function handleDeleteInBatch() {
@@ -250,119 +250,62 @@ function handleOpenFrontend() {
 </script>
 
 <template>
-  <div class="fp-workbench">
-    <header class="fp-app-header">
-      <div class="fp-brand">
-        <span class="fp-brand-mark" aria-hidden="true">
-          <RiMapPinLine width="19" height="19" />
-        </span>
-        <h1>足迹</h1>
-        <span class="fp-brand-divider" aria-hidden="true">/</span>
-        <span class="fp-brand-caption">
-          {{
-            activeTab === "footprints"
-              ? "去过的地方 · 照片 · 票根"
-              : activeTab === "groups"
-                ? "把足迹组合成旅程与收藏"
-                : "记录尚未到访的未来足迹与计划"
-          }}
-        </span>
-      </div>
-      <div class="fp-header-actions">
-        <button
-          type="button"
-          class="fp-text-button"
-          title="在新窗口打开前台足迹页"
-          @click="handleOpenFrontend"
-        >
-          <RiExternalLinkLine width="15" height="15" aria-hidden="true" /><span>前台地图</span>
-        </button>
-        <button
-          v-if="activeTab === 'footprints'"
-          type="button"
-          class="fp-text-button"
-          @click="batchImportVisible = true"
-        >
-          <RiUpload2Line width="15" height="15" aria-hidden="true" /><span>批量导入</span>
-        </button>
-        <button
-          v-if="activeTab === 'footprints'"
-          type="button"
-          class="fp-button is-primary"
-          @click="handleEdit()"
-        >
-          <RiAddLine width="15" height="15" aria-hidden="true" />新建足迹
-        </button>
-        <button
-          v-else-if="activeTab === 'groups'"
-          type="button"
-          class="fp-button is-primary"
-          @click="handleCreateGroup()"
-        >
-          <RiAddLine width="15" height="15" aria-hidden="true" />新建旅程或收藏
-        </button>
-        <button
-          v-else
-          type="button"
-          class="fp-button is-primary"
-          @click="wishesPanel?.openCreate()"
-        >
-          <RiAddLine width="15" height="15" aria-hidden="true" />新建未来足迹
-        </button>
-      </div>
-    </header>
+  <VPageShell class="fp-workbench">
+    <template #header>
+      <VPageHeader
+        title="足迹"
+        :subtitle="activeSubtitle"
+      >
+        <template #icon>
+          <RiMapPinLine width="20" height="20" />
+        </template>
+        <template #actions>
+          <VButton variant="ghost" @click="handleOpenFrontend">
+            <template #icon>
+              <RiExternalLinkLine width="15" height="15" />
+            </template>
+            前台地图
+          </VButton>
+          <VButton v-if="activeTab === 'footprints'" variant="ghost" @click="batchImportVisible = true">
+            <template #icon>
+              <RiUpload2Line width="15" height="15" />
+            </template>
+            批量导入
+          </VButton>
+          <VButton v-if="activeTab === 'footprints'" color="primary" @click="handleEdit()">
+            <template #icon>
+              <RiAddLine width="15" height="15" />
+            </template>
+            新建足迹
+          </VButton>
+          <VButton
+            v-else-if="activeTab === 'groups'"
+            color="primary"
+            @click="handleCreateGroup()"
+          >
+            <template #icon>
+              <RiAddLine width="15" height="15" />
+            </template>
+            新建旅程或收藏
+          </VButton>
+          <VButton v-else color="primary" @click="wishesPanel?.openCreate()">
+            <template #icon>
+              <RiAddLine width="15" height="15" />
+            </template>
+            新建未来足迹
+          </VButton>
+        </template>
+      </VPageHeader>
+    </template>
 
-    <nav class="fp-management-tabs" aria-label="足迹管理内容">
-      <div role="tablist" aria-label="足迹管理模块" class="fp-management-tablist">
-        <button
-          id="fp-tab-footprints"
-          type="button"
-          role="tab"
-          aria-controls="fp-footprints-panel"
-          :aria-selected="activeTab === 'footprints'"
-          :tabindex="activeTab === 'footprints' ? 0 : -1"
-          :class="{ 'is-active': activeTab === 'footprints' }"
-          @keydown="handleTabKeydown"
-          @click="activeTab = 'footprints'"
-        >
-          足迹维护
-        </button>
-        <button
-          id="fp-tab-groups"
-          type="button"
-          role="tab"
-          aria-controls="fp-groups-panel"
-          :aria-selected="activeTab === 'groups'"
-          :tabindex="activeTab === 'groups' ? 0 : -1"
-          :class="{ 'is-active': activeTab === 'groups' }"
-          @keydown="handleTabKeydown"
-          @click="activeTab = 'groups'"
-        >
-          我的旅途集
-        </button>
-        <button
-          id="fp-tab-wishes"
-          type="button"
-          role="tab"
-          aria-controls="fp-wishes-panel"
-          :aria-selected="activeTab === 'wishes'"
-          :tabindex="activeTab === 'wishes' ? 0 : -1"
-          :class="{ 'is-active': activeTab === 'wishes' }"
-          @keydown="handleTabKeydown"
-          @click="activeTab = 'wishes'"
-        >
-          未来足迹
-        </button>
-      </div>
-    </nav>
-
-    <main
-      v-show="activeTab === 'footprints'"
-      id="fp-footprints-panel"
-      class="fp-main"
-      role="tabpanel"
-      aria-labelledby="fp-tab-footprints"
+    <VTabs
+      class="fp-main-tabs"
+      :active-id="activeTab"
+      variant="default"
+      @update:active-id="handleTabUpdate"
     >
+      <VTabItem id="footprints" label="足迹维护" persistent>
+        <div class="fp-main">
       <FootprintOverview
         v-if="stats"
         :stats="stats"
@@ -386,111 +329,120 @@ function handleOpenFrontend() {
 
         <div class="fp-panel">
           <div class="fp-toolbar">
-            <div
-              class="fp-toolbar-main"
-              :class="{ 'is-selection-mode': selectedFootprints.length > 0 }"
+            <VListToolbar
+              class="fp-list-toolbar"
+              selectable
+              :selected-count="selectedFootprints.length"
+              :item-count="footprints?.length || 0"
+              :refreshable="true"
+              :refreshing="refreshing || isFetching"
+              batch-actions-placement="action-bar"
+              select-all-label="全选本页"
+              refresh-label="刷新足迹"
+              @select-all-change="handleSelectAllChange"
+              @clear-selection="clearSelection"
+              @refresh="handleRefreshAll"
             >
-              <input
-                v-model="checkedAll"
-                type="checkbox"
-                aria-label="全选本页"
-                :disabled="!footprints?.length"
-                @change="handleCheckAllChange"
-              />
-              <div v-if="selectedFootprints.length" class="fp-selection">
-                <span aria-live="polite">已选 {{ selectedFootprints.length }} 项</span>
-                <VButton size="sm" @click="handleCreateGroup(selectedFootprints)">
+              <template #search>
+                <div class="fp-main-search">
+                  <SearchInput v-model="keyword" placeholder="搜索名称、地址或省市" />
+                </div>
+              </template>
+              <template #filters>
+                <div class="fp-toolbar-filters">
+                  <FilterCleanButton
+                    v-if="hasFilters || hasRegionFilter"
+                    @click="handleClearFilters"
+                  />
+                  <FilterDropdown
+                    v-model="footprintType"
+                    label="类型"
+                    :items="[
+                      { label: '全部' },
+                      ...footprintTypes.map((t) => ({ label: t.label, value: t.value })),
+                    ]"
+                  />
+                  <FilterDropdown
+                    v-model="organizeStatus"
+                    label="整理"
+                    :items="[
+                      { label: '全部' },
+                      { label: '全部待整理', value: 'needsAttention' },
+                      { label: '待补照片', value: 'missingPhoto' },
+                      { label: '待补票根', value: 'missingTicket' },
+                      { label: '待补车票', value: 'missingTransportTicket' },
+                    ]"
+                  />
+                  <FilterDropdown
+                    v-model="sort"
+                    label="排序"
+                    :items="[
+                      { label: '默认' },
+                      { label: '最近访问', value: 'spec.createTime,desc' },
+                      { label: '较早访问', value: 'spec.createTime,asc' },
+                    ]"
+                  />
+                </div>
+              </template>
+              <template #batchActions>
+                <VButton variant="soft" @click="handleCreateGroup(selectedFootprints)">
                   新建旅程或收藏
                 </VButton>
-                <VButton size="sm" color="danger" @click="handleDeleteInBatch">删除</VButton>
-                <VButton size="sm" @click="clearSelection">取消</VButton>
-              </div>
-              <SearchInput v-else v-model="keyword" placeholder="搜索名称、地址或省市" />
-            </div>
-            <div v-if="!selectedFootprints.length" class="fp-toolbar-filters">
-              <FilterCleanButton v-if="hasFilters || hasRegionFilter" @click="handleClearFilters" />
-              <FilterDropdown
-                v-model="footprintType"
-                label="类型"
-                :items="[
-                  { label: '全部' },
-                  ...footprintTypes.map((t) => ({ label: t.label, value: t.value })),
-                ]"
-              />
-              <FilterDropdown
-                v-model="organizeStatus"
-                label="整理"
-                :items="[
-                  { label: '全部' },
-                  { label: '全部待整理', value: 'needsAttention' },
-                  { label: '待补照片', value: 'missingPhoto' },
-                  { label: '待补票根', value: 'missingTicket' },
-                  { label: '待补车票', value: 'missingTransportTicket' },
-                ]"
-              />
-              <FilterDropdown
-                v-model="sort"
-                label="排序"
-                :items="[
-                  { label: '默认' },
-                  { label: '最近访问', value: 'spec.createTime,desc' },
-                  { label: '较早访问', value: 'spec.createTime,asc' },
-                ]"
-              />
-              <button
-                v-tooltip="'刷新'"
-                type="button"
-                class="fp-icon-button"
-                aria-label="刷新"
-                @click="handleRefreshAll"
-              >
-                <IconRefreshLine
-                  :class="{ 'animate-spin': refreshing || isFetching }"
-                  width="16"
-                  height="16"
-                />
-              </button>
-            </div>
+                <VButton color="danger" variant="soft" @click="handleDeleteInBatch">删除</VButton>
+              </template>
+            </VListToolbar>
           </div>
 
-          <VLoading v-if="isLoading" />
-          <div v-else-if="!footprints?.length" class="fp-state" role="status">
-            <RiMapPinLine width="28" height="28" aria-hidden="true" />
-            <h3>{{ hasFilters || hasRegionFilter ? "没有符合条件的足迹" : "还没有足迹" }}</h3>
-            <p>
-              {{
-                hasFilters || hasRegionFilter
-                  ? "换个关键字或清除筛选条件试试。"
-                  : "新建第一条足迹，它会出现在前台的地图和地球上。"
-              }}
-            </p>
-            <div class="fp-state-actions">
-              <button
-                v-if="hasFilters || hasRegionFilter"
-                type="button"
-                class="fp-button"
-                @click="handleClearFilters"
-              >
-                清除筛选
-              </button>
-              <button v-else type="button" class="fp-button is-primary" @click="handleEdit()">
-                <RiAddLine width="15" height="15" aria-hidden="true" />新建足迹
-              </button>
-            </div>
+          <div
+            v-if="isLoading"
+            class="fp-list-skeleton"
+            role="status"
+            aria-label="正在加载足迹"
+          >
+            <VSkeleton
+              v-for="row in 4"
+              :key="row"
+              width="100%"
+              height="76"
+              shape="rect"
+              animation="shimmer"
+            />
           </div>
-          <ul v-else class="fp-rows">
+          <VEmpty
+            v-else-if="!footprints?.length"
+            :title="hasFilters || hasRegionFilter ? '没有符合条件的足迹' : '还没有足迹'"
+            :message="
+              hasFilters || hasRegionFilter
+                ? '换个关键字或清除筛选条件试试。'
+                : '新建第一条足迹，它会出现在前台的地图和地球上。'
+            "
+          >
+            <template #actions>
+              <VButton v-if="hasFilters || hasRegionFilter" @click="handleClearFilters">
+                清除筛选
+              </VButton>
+              <VButton v-else color="primary" @click="handleEdit()">
+                <template #icon>
+                  <RiAddLine width="15" height="15" />
+                </template>
+                新建足迹
+              </VButton>
+            </template>
+          </VEmpty>
+          <VEntityContainer v-else>
             <FootprintListItem
               v-for="footprint in footprints"
               :key="footprint.metadata.name"
               :footprint="footprint"
               :selected="selectedFootprints.includes(footprint.metadata.name)"
               :geocoding="awaitingGeocode === footprint.metadata.name"
+              :show-organize-issues="organizeStatus === 'needsAttention'"
               @update:selected="setSelected(footprint.metadata.name, $event)"
               @edit="handleEdit"
               @update-location="handleUpdateLocation"
               @geocode="handleGeocodeFootprint"
             />
-          </ul>
+          </VEntityContainer>
 
           <div v-if="total > 0" class="fp-panel-footer">
             <VPagination
@@ -502,11 +454,16 @@ function handleOpenFrontend() {
           </div>
         </div>
       </section>
-    </main>
-
-    <FootprintGroupsPanel v-if="activeTab === 'groups'" id="fp-groups-panel" ref="groupsPanel" />
-    <FootprintWishesPanel v-if="activeTab === 'wishes'" id="fp-wishes-panel" ref="wishesPanel" />
-  </div>
+        </div>
+      </VTabItem>
+      <VTabItem id="groups" label="我的旅途集">
+        <FootprintGroupsPanel ref="groupsPanel" />
+      </VTabItem>
+      <VTabItem id="wishes" label="未来足迹">
+        <FootprintWishesPanel ref="wishesPanel" />
+      </VTabItem>
+    </VTabs>
+  </VPageShell>
 
   <ManualLocationModal
     v-model:visible="manualLocationVisible"

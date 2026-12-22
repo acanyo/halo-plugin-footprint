@@ -8,7 +8,7 @@
  */
 
 import { computed, ref, watch } from "vue";
-import RiSearchLine from "~icons/ri/search-line";
+import { VButton, VSegmentedControl } from "@halo-dev/components";
 import type { StatsResult } from "@/api/models";
 
 interface DistributionItem {
@@ -29,6 +29,10 @@ const emit = defineEmits<{
 
 const tab = ref<"province" | "city">("province");
 const keyword = ref("");
+const dimensionOptions = computed(() => [
+  { value: "province" as const, label: "省份", badge: props.stats.provinces.length },
+  { value: "city" as const, label: "城市", badge: props.stats.cities.length },
+]);
 
 // 省份展示前 5 个城市名作为副标题；城市展示所属省份
 const source = computed<DistributionItem[]>(() =>
@@ -69,27 +73,27 @@ watch(tab, () => {
         <p>点击某个地区可筛选下方的足迹列表，再点一次取消。</p>
       </div>
       <div class="fp-section-actions">
-        <div class="fp-segmented" role="group" aria-label="分布维度">
-          <button type="button" :aria-pressed="tab === 'province'" @click="tab = 'province'">
-            省份 {{ stats.provinces.length }}
-          </button>
-          <button type="button" :aria-pressed="tab === 'city'" @click="tab = 'city'">
-            城市 {{ stats.cities.length }}
-          </button>
+        <VSegmentedControl
+          v-model="tab"
+          :options="dimensionOptions"
+          size="sm"
+          aria-label="分布维度"
+        />
+        <div class="fp-search">
+          <SearchInput v-model="keyword" sync placeholder="搜索省份或城市" />
         </div>
-        <label class="fp-search">
-          <RiSearchLine width="15" height="15" aria-hidden="true" />
-          <input v-model="keyword" type="search" placeholder="搜索省份或城市" />
-        </label>
       </div>
     </header>
 
     <div v-if="items.length" class="fp-region-grid">
-      <button
+      <VButton
         v-for="item in items"
         :key="item.key"
-        type="button"
+        block
+        size="lg"
         class="fp-region"
+        :color="activeRegion === item.name ? 'primary' : 'neutral'"
+        :variant="activeRegion === item.name ? 'soft' : 'ghost'"
         :aria-pressed="activeRegion === item.name"
         @click="emit('select', item.name)"
       >
@@ -98,7 +102,7 @@ watch(tab, () => {
           <span v-if="item.description">{{ item.description }}</span>
         </span>
         <span class="fp-region-count">{{ item.count }}</span>
-      </button>
+      </VButton>
     </div>
     <p v-else-if="source.length" class="fp-muted">没有匹配的地区</p>
     <p v-else class="fp-muted">

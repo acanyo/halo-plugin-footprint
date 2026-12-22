@@ -77,16 +77,12 @@
   @media (prefers-reduced-motion: reduce) {
     .fp-workbench
       :is(
-        .fp-button,
-        .fp-text-button,
-        .fp-icon-button,
         .fp-row,
         .fp-bar > span,
         .fp-region,
         .fp-group-card,
         .fp-wish-card
-      ),
-    .fp-dialog :is(.fp-button, .fp-icon-button) {
+      ) {
       scroll-behavior: auto !important;
       transition: none !important;
       animation: none !important;
