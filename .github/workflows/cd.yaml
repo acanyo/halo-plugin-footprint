@@ -18,3 +18,4 @@ jobs:
       pnpm-version: "10.33.0"
       node-version: 22
       java-version: 21
+      sync-github-readme: true
